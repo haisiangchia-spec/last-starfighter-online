@@ -1,0 +1,72 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Orbitron:wght@500;600;700;800&display=swap');
+:root{color-scheme:dark;--bg:#0b0f19;--panel:#111827;--panel-2:#101c2b;--line:rgba(0,229,255,.18);--text:#f4f6f9;--muted:#9fb2c7;--cyan:#00e5ff;--amber:#ff9500;--red:#ff3b30;--ok:#62f28c;--font-display:Orbitron,Arial,sans-serif;--font-body:Inter,Arial,sans-serif;--font-mono:'JetBrains Mono',monospace}
+html{font-family:var(--font-body)}
+body{background:radial-gradient(ellipse at top,#122338 0%,#0b0f19 58%)!important;color:var(--text)!important;font:13px/1.5 var(--font-body)!important;letter-spacing:0!important}
+header{background:rgba(10,18,30,.95)!important;border-bottom:1px solid var(--line)!important;padding:14px 24px!important}
+h1{font:700 clamp(19px,2.5vw,27px)/1.2 var(--font-display)!important;letter-spacing:.075em!important;color:#e9fbff!important;text-shadow:none!important}
+.sub{font:600 10px/1.5 var(--font-body)!important;letter-spacing:.15em!important;color:var(--muted)!important}
+main{gap:14px!important;max-width:1680px!important}
+.panel{background:linear-gradient(160deg,rgba(19,32,49,.96),rgba(13,22,36,.98))!important;border:1px solid var(--line)!important;border-radius:12px!important;box-shadow:0 14px 36px #0003!important;overflow:hidden}
+.bar{background:transparent!important;border-bottom:1px solid var(--line)!important;font:700 11px/1.4 var(--font-display)!important;letter-spacing:.09em!important;color:#d4eef8!important;padding:13px 15px!important}
+.pad{padding:14px!important}
+button,select,input{font:600 12px var(--font-body)!important;letter-spacing:0!important;border-radius:8px!important;background:#14283a!important;color:var(--text)!important;border:1px solid #355064!important}
+button{transition:background .16s,border-color .16s,transform .12s}
+button:hover:not(:disabled){background:#1b3a4c!important;border-color:var(--cyan)!important}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button.primary,.primary{background:#076678!important;border-color:#00aacc!important;color:#e9fcff!important}
+button:disabled{opacity:.46}
+label,small,p,.note{font-family:var(--font-body)!important;letter-spacing:0!important}
+small{color:var(--muted)!important}
+.tag,.chip,.value{font-family:var(--font-mono)!important}
+.tag{border-radius:999px!important;border:1px solid #245e69!important}
+.mapwrap{background:#090f1e!important;border-bottom:1px solid var(--line)}
+.quick-status{background:#0e1b2b!important;font:600 12px var(--font-mono)!important;letter-spacing:0!important;color:var(--text)!important}
+.quick-status span:first-child{color:var(--cyan)!important}
+.map-tools{padding:9px 12px!important}
+.map-tools button{font-size:11px!important;min-height:36px!important}
+.phase-bar{background:rgba(0,229,255,.045)!important;border:1px solid var(--line)!important;border-radius:9px!important}
+.phase-bar strong{font:700 12px var(--font-display)!important;color:var(--cyan)!important}
+.telemetry-heading{font:700 10px var(--font-display)!important;letter-spacing:.06em!important;color:var(--muted)!important}
+.telemetry-line{background:#0c1b2b!important;border-left:3px solid #26445c!important;border-radius:4px;font-family:var(--font-body)!important}
+.telemetry-line.warning{border-left-color:var(--amber)!important;background:#392914!important;color:#ffdab0!important}
+.telemetry-line.critical{border-left-color:var(--red)!important;background:#391b24!important;color:#ffd0d0!important}
+.movement-restrictions.warning{border-left-color:var(--amber)!important}
+.movement-restrictions.critical{border-left-color:var(--red)!important}
+.movement-cap .stat{background:#102437!important;border-radius:8px!important;border:1px solid var(--line)!important}
+.movement-cap strong{font:700 23px var(--font-mono)!important}
+.log{font:500 11px/1.65 var(--font-mono)!important;color:#bdd9e6!important}
+.hud-vessels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.hud-vessel{padding:14px;border:1px solid rgba(0,229,255,.16);border-radius:12px;background:linear-gradient(145deg,#102536,#101724);min-width:0}
+.hud-vessel.enemy{border-color:rgba(255,149,0,.3);background:linear-gradient(145deg,#2b2025,#151927)}
+.hud-vessel .vessel-name{font:700 12px/1.35 var(--font-display);letter-spacing:.05em;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hud-vessel .vessel-name small{font:600 10px var(--font-body)!important;letter-spacing:0}
+.hud-vessel .vessel-id{color:var(--cyan)}.hud-vessel.enemy .vessel-id{color:#ffaf5a}
+.hud-subtitle{font:700 10px var(--font-display);letter-spacing:.07em;color:var(--muted);margin:13px 0 6px}
+.hud-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0 5px}
+.hud-stat{border-radius:7px;background:#172e40;padding:9px 5px;text-align:center;min-width:0;display:grid;justify-items:center;gap:2px}
+.hud-vessel.enemy .hud-stat{background:#332a32}
+.hud-stat b{font:700 clamp(12px,1.4vw,18px) var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hud-stat span{font:700 9px var(--font-body);color:var(--muted)}
+.hud-icon{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hud-systems{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.hud-system{border-radius:9px;border:1px solid #2b4d5d;background:#142837;padding:7px 3px;display:grid;place-items:center;gap:3px;min-width:0;position:relative;text-align:center;color:#9cecff}
+.hud-system span{font:700 9px var(--font-body);white-space:nowrap}
+.hud-system strong{font:700 13px var(--font-mono)}
+.hud-system.damaged{border-color:#d18c39;background:#422f23;color:#ffd29b}
+.hud-system.offline{border-color:#e04d51;background:#411f2a;color:#ffd1d1}
+.hud-system.offline:after{content:'';position:absolute;left:8%;right:8%;top:50%;height:2px;background:#ff5b65;transform:rotate(-35deg);pointer-events:none}
+.hud-alert{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:9px}
+.hud-flag{font:700 10px var(--font-body);padding:5px 7px;border-radius:6px;color:#ffdcab;background:#46301f;border:1px solid #8b6637}
+.hud-flag.critical{color:#ffd3d3;background:#4b1e27;border-color:#b34f56}
+.hud-flag.ok{color:#94c6bf;background:#163131;border-color:#285358}
+.hud-statusrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.hud-small{font:600 10px var(--font-body);color:var(--muted)}
+.hud-vessel .hud-stat.warning{color:#ffb85a}.hud-vessel .hud-stat.critical{color:#ff5c70}
+.hud-vessel button.hud-select{padding:5px 8px!important;min-height:26px!important;font-size:10px!important}
+#hudDuel{margin-top:0}
+#swarmControls,#buildStatusPanel{display:none!important}
+#telemetryDetails:not([open]){display:none}
+#combatLogDetails .details-toggle{font-size:11px!important}
+@media(max-width:1100px){.hud-vessels{grid-template-columns:1fr}.hud-stats{gap:7px}}
+@media(max-width:900px){.hud-vessels{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){header{padding:11px 12px!important}.hud-vessels{grid-template-columns:1fr}.hud-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.hud-stat b{font-size:18px}.mapwrap{min-height:340px!important}.quick-status{font-size:10px!important}h1{font-size:19px!important}.bar{font-size:10px!important}}
