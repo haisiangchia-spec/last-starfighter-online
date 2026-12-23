@@ -1367,3 +1367,19 @@ test('movement controls sit immediately beneath the tactical map on multiplayer 
  assert.match(css,/\.battle-left>\.flight-command-panel/);
  assert.match(css,/\.battle-left \.mapwrap\{height:42vh/);
 });
+
+test('map legend and zoom tools are collapsed by default directly below the map',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ const start=html.indexOf('<details id="mapToolsDetails"'),end=html.indexOf('</details>',start);
+ assert.ok(start>0&&end>start);
+ const contents=html.slice(start,end);
+ assert.doesNotMatch(contents.split('>')[0],/\bopen\b/);
+ assert.match(contents,/<summary[^>]*>[^<]*MAP TOOLS/);
+ assert.match(contents,/class="legend"/);
+ assert.match(contents,/class="map-tools"/);
+ for(const id of ['zoomIn','zoomOut','center','toggleArcs','help']){
+  assert.match(contents,new RegExp('id="'+id+'"'));
+  assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
+ }
+ assert.ok(html.indexOf('id="mapToolsDetails"')<html.indexOf('id="flightCommandPanel"'));
+});
