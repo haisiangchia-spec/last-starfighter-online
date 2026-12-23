@@ -1408,14 +1408,17 @@ test('multiplayer panels share accordion styling and two primary sections open b
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
  const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
  for(const id of ['tacticalGridSection','flightCommandPanel','detailedSystemsSection','shipStatusSection','missionLogSection','pilotsSection']){
-  const element=html.match(new RegExp('<details[^>]*id="'+id+'"[^>]*>'))?.[0];
-  assert.ok(element,'Missing accordion '+id);
-  assert.match(element,/panel-accordion/);
-  if(['tacticalGridSection','flightCommandPanel'].includes(id))assert.match(element,/\\sopen(?=\\s|>)/);
-  else assert.doesNotMatch(element,/\\sopen(?=\\s|>)/);
+  const start=html.indexOf('id="'+id+'"');
+  assert.ok(start>0,'Missing accordion '+id);
+  const element=html.slice(html.lastIndexOf('<details',start),html.indexOf('>',start)+1);
+  assert.ok(element.includes('panel-accordion'),'Shared styling missing '+id);
+  const shouldOpen=id==='tacticalGridSection'||id==='flightCommandPanel';
+  assert.equal(element.split(' ').includes('open>'),shouldOpen,'Incorrect default state: '+id);
  }
- assert.match(html,/<details id="mapToolsDetails"[^>]*><summary/);
- assert.match(css,/#mapToolsDetails>summary\\{/);
- assert.match(css,/font:700 11px\\/1\\.4 var\\(--font-display\\)/);
- for(const id of ['map','movementControls','moveSubmit','log','hudDuel','fleetStatus'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
+ assert.ok(html.includes('<details id="mapToolsDetails"'));
+ assert.ok(css.includes('#mapToolsDetails>summary'));
+ assert.ok(css.includes('font:700 11px/1.4 var(--font-display)'));
+ for(const id of ['map','movementControls','moveSubmit','log','hudDuel','fleetStatus']){
+  assert.equal(html.split('id="'+id+'"').length-1,1,'Duplicate or missing control '+id);
+ }
 });
