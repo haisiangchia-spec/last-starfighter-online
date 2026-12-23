@@ -1454,3 +1454,21 @@ test('movement limits show remaining steps and turns and vector buttons never op
  assert.doesNotMatch(battle,/\$\('plan'\)\.focus\(\)/);
  assert.match(html,/online-battle\.js\?v=204/);
 });
+
+test('Fire Control is a separate accordion with no Death Blossom or extra button instructions',()=>{
+ const page=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ const battle=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ const flight=page.indexOf('id="flightCommandPanel"'),fire=page.indexOf('id="fireControlSection"'),systems=page.indexOf('id="detailedSystemsSection"');
+ assert.ok(flight>=0&&fire>flight&&systems>fire);
+ assert.ok(page.includes('<summary class="bar panel-accordion-header">⌖ FIRE CONTROL</summary>'));
+ const firePart=page.slice(fire,systems);
+ assert.ok(firePart.includes('id="recharge"'));
+ assert.ok(firePart.includes('id="fireCommitWrap"'));
+ assert.ok(firePart.includes('id="submit"'));
+ assert.ok(!page.includes('id="blossom"'));
+ assert.ok(!page.includes('Death Blossom remains disabled'));
+ assert.ok(!page.includes('Weapon selection follows the original'));
+ assert.ok(battle.includes("if(phase==='targeting')$('fireControlSection').open=true"));
+ assert.ok(battle.includes("$('fireControlSection').open=false"));
+ assert.equal(page.split('id="fireControlSection"').length-1,1);
+});
