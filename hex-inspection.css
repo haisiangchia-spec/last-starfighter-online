@@ -1,0 +1,7 @@
+#hexInspectDialog{box-sizing:border-box;width:max-content;min-width:170px;max-width:min(300px,calc(100vw - 24px));margin:auto;padding:14px 16px;border:1px solid #36819a;border-radius:9px;background:#0e2032;color:#d8f8ff;box-shadow:0 8px 24px #0008;font:12px/1.5 var(--font-mono,'Courier New',monospace)}
+#hexInspectDialog::backdrop{background:#0007}
+#hexInspectDialog .hex-inspect-title{margin:0 0 7px;color:var(--amber,#ffc65b);font-size:13px;letter-spacing:.75px}
+#hexInspectDialog .hex-inspect-contents{color:var(--cyan,#55f7ff);font-weight:700;overflow-wrap:anywhere}
+#hexInspectDialog .hex-inspect-close{width:100%;margin-top:13px}
+#hexInspectDialog.hex-hover{position:fixed;inset:auto;margin:0;pointer-events:none;padding:9px 12px;z-index:1000}
+#hexInspectDialog.hex-hover .hex-inspect-close{display:none}

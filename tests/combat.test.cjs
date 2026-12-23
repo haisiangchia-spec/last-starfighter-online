@@ -1391,7 +1391,7 @@ test('map legend and zoom tools are collapsed by default directly below the map'
 test('battle links force a fresh multiplayer HUD page containing collapsed map controls',()=>{
  const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
- assert.ok(lobby.includes('online-battle.html?ui=single-turn-log-v1#room='));
+ assert.ok(lobby.includes('online-battle.html?ui=hex-inspection-v1#room='));
  assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
  assert.ok(html.includes('hud-redesign.css?v='));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
@@ -1753,4 +1753,55 @@ test('opponent sealed status remains in map header; redundant fire control notic
  assert.match(source,/otherSubmitted\?'':/);
  assert.match(source,/\$\('quickOpponent'\)\.textContent=opponentLabel/);
  assert.match(css,/#fireControlSection #status:empty\{display:none!important\}/);
+});
+
+test('photon default prefers nearest eligible enemy over easier asteroid and holds if no enemy',async()=>{
+ const {defaultWeaponTarget,targetDescription}=await import('../tactical-inspection.js');
+ const options=[{id:'asteroid:4,5',range:1,toHit:6},{id:'guest2',range:5,toHit:7},{id:'guest',range:4,toHit:8}];
+ assert.equal(defaultWeaponTarget('missile',options),'guest');
+ assert.equal(defaultWeaponTarget('missile',options.slice(0,1)),'none');
+ assert.equal(defaultWeaponTarget('missile',[]),'none');
+ const localEngine=await import('../local-combat-engine.js');
+ for(const engine of [c,localEngine]){
+  const battle=engine.initial(false,1984);
+  battle.ships.host={...battle.ships.host,q:5,r:6,d:0};
+  battle.ships.guest={...battle.ships.guest,q:9,r:6,d:3};
+  battle.asteroids=['6,5'];
+  const legal=engine.weaponTargets(battle,'host','missile',0,0,{arc:0});
+  assert.ok(legal.some(t=>t.id==='asteroid:6,5')&&legal.some(t=>t.id==='guest'));
+  assert.equal(defaultWeaponTarget('missile',legal),'guest');
+ }
+
+ assert.equal(defaultWeaponTarget('laser',options.slice(1)),'guest2');
+ assert.equal(targetDescription({ships:{guest:{q:6,r:7}}},'guest'),'DF-01 · HEX 6,7');
+ assert.equal(targetDescription({},'asteroid:4,5'),'CLEAR ASTEROID 4,5');
+ assert.equal(targetDescription({fleet:{'SW-03':{q:9,r:5}}},'SW-03'),'SW-03 · HEX 9,5');
+ const local=fs.readFileSync(path.join(__dirname,'../local-battle.js'),'utf8');
+ assert.match(source,/targetDraft\[id\]=defaultWeaponTarget\(kind,legal\)/);
+ assert.match(local,/targetDraft\[id\]=defaultWeaponTarget\(kind,options\)/);
+ assert.match(local,/blossomTargets\[r\]\[key\]=defaultWeaponTarget\(kind,targets\)/);
+});
+test('map hex hit testing honors actual zoom, axial coordinates, mobile letterbox and bounds',async()=>{
+ const {hexAtClientPoint}=await import('../tactical-inspection.js');
+ for(const mode of ['local','online'])for(const zoom of [.6,1,1.45,1.8]){
+  const width=1200,height=760,nq=19,nr=13;
+  const R=(mode==='online'?Math.max(8,Math.min((width-36)/(Math.sqrt(3)*(nq+nr/2)),(height-32)/(1.5*nr+.5))):Math.min((width-50)/(Math.sqrt(3)*(nq+nr/2)),(height-50)/(1.5*nr+.5)))*zoom;
+  const ox=width/2-Math.sqrt(3)*(nq/2+nr/4)*R,oy=height/2-1.5*(nr-1)/2*R;
+  for(const rect of [{left:10,top:110,width:390,height:320},{left:25,top:100,width:1100,height:500}]){
+   const canvas={width,height,getBoundingClientRect:()=>rect};
+   const scale=Math.min(rect.width/width,rect.height/height),left=rect.left+(rect.width-width*scale)/2,top=rect.top+(rect.height-height*scale)/2;
+   const geo={R,ox,oy,nq,nr};
+   for(const [q,r] of [[8,6],[10,7],[5,5]]){
+    const x=ox+Math.sqrt(3)*(q+r/2)*R,y=oy+1.5*r*R;
+    assert.deepEqual(hexAtClientPoint(canvas,left+x*scale,top+y*scale,geo),{q,r});
+   }
+   assert.equal(hexAtClientPoint(canvas,rect.left-1,rect.top,geo),null);
+  }
+ }
+});
+test('hex contents show actual map fighter IDs and asteroid together, not dead or duplicate swarm entries',async()=>{
+ const {hexContents}=await import('../tactical-inspection.js');
+ const s={scenario:'swarm',ships:{host:{q:5,r:6},guest:{q:5,r:6}},fleet:{'SW-01':{q:5,r:6},'SW-02':{q:5,r:6,dead:true}}};
+ assert.deepEqual(hexContents(s,{q:5,r:6},new Set(['5,6'])),['GS-01','SW-01','ASTEROID']);
+ assert.deepEqual(hexContents(s,{q:6,r:7},new Set()),['EMPTY HEX']);
 });

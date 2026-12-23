@@ -1,3 +1,4 @@
+import {defaultWeaponTarget,targetDescription,canvasCoordinates,attachHexInspector} from './tactical-inspection.js?v=1';
 import {runFirePlayback,createLiveLog,renderCombatLog,normalizeCombatLog,unlockCombatAudio,playCombatSound} from './combat-playback.js?v=2';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInAnonymously,connectAuthEmulator} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
@@ -958,7 +959,9 @@ function computerTargets(battle,slot){
   for(let i=0;i<count;i++){
    const arc=weaponArc(slot,movement,kind,i);
    const options=weaponTargets(battle,slot,kind,i,arc,movement);
-   const preferred=options.find(t=>!t.id.startsWith('asteroid:')&&t.toHit<=10);
+   const viable=options.filter(t=>!t.id.startsWith('asteroid:')&&t.toHit<=10);
+   if(kind==='missile')viable.sort((a,b)=>a.range-b.range||a.toHit-b.toHit||a.id.localeCompare(b.id));
+   const preferred=viable[0];
    targets[weaponId(kind,i)]=preferred?.id||'none';
   }
  }
@@ -1094,10 +1097,10 @@ function renderTargetChoices(){
   if(!selected.includes(kind))continue;
   if((kind==='particle'&&ship.particleLost)||(kind==='missile'&&(ship.missileLost||ship.missiles<=0)))continue;
   const id=weaponId(kind,i),legal=weaponTargets(state,role,kind,i,arc,movement);
-  if(!(id in targetDraft))targetDraft[id]=legal[0]?.id||'none';
-  if(targetDraft[id]!=='none'&&!legal.some(t=>t.id===targetDraft[id]))targetDraft[id]=legal[0]?.id||'none';
+  if(!(id in targetDraft))targetDraft[id]=defaultWeaponTarget(kind,legal);
+  if(targetDraft[id]!=='none'&&!legal.some(t=>t.id===targetDraft[id]))targetDraft[id]=defaultWeaponTarget(kind,legal);
   const title=kind==='laser'?('LASER '+(i+1)):weaponLabels[kind];
-  const opts=[['none','HOLD FIRE'],...legal.map(t=>[t.id,(t.id.startsWith('asteroid:')?'CLEAR ASTEROID '+t.id.slice(9):t.id.toUpperCase())+' · '+t.range+' HEXES · TO HIT '+t.toHit])];
+  const opts=[['none','HOLD FIRE'],...legal.map(t=>[t.id,targetDescription(state,t.id)+' · '+t.range+' HEXES · TO HIT '+t.toHit])];
   rows.push('<label style="display:grid;gap:5px"><strong>'+title+'</strong><select class="target-assignment" data-weapon="'+id+'">'+opts.map(([v,l])=>'<option value="'+v+'"'+(targetDraft[id]===v?' selected':'')+'>'+l+'</option>').join('')+'</select></label>');
  }
  if(swarmGuest){rows.push('<small>Swarm ships have only one opposing Gunstar. Each surviving ship fires automatically if it has a legal firing solution.</small>')}
@@ -1297,7 +1300,13 @@ function chosenWeapons(){const names=['laser','particle','missile'].filter(k=>$(
 $('recharge').onclick=()=>{if(!state||state.submitted[role])return;if(state.phase==='targeting'&&(state.movementOrders?.[role]?.plan||'').length){note('RECHARGE REQUIRES HOLD POSITION — MOVEMENT WAS ALREADY EXECUTED');return}$('plan').value='';for(const k of ['laser','particle','missile'])$(k).checked=false;rechargeQueued=true;refreshPreview();note('RECHARGE SELECTED — HOLD POSITION AND COMMIT TURN')};
 for(const k of ['laser','particle','missile'])$(k).addEventListener('change',()=>{rechargeQueued=false;if(state?.phase==='targeting')renderTargetChoices();if(!['laser','particle','missile'].some(x=>$(x).checked))note('NO WEAPONS SELECTED — STATIONARY COMMIT WILL RECHARGE')});
 for(const id of ['arc','portLaserArc','starboardLaserArc'])$(id).addEventListener('change',()=>{draw();updateHudVessels()});$('toggleArcs').onclick=()=>{showTacticalArcs=!showTacticalArcs;$('toggleArcs').textContent=showTacticalArcs?'HIDE ARCS':'SHOW ARCS';draw()};$('zoomIn').onclick=()=>{mapZoom=Math.min(1.8,mapZoom+.15);draw()};$('zoomOut').onclick=()=>{mapZoom=Math.max(.6,mapZoom-.15);draw()};$('center').onclick=()=>{mapZoom=1.45;draw()};$('help').onclick=()=>$('helpDialog').showModal();$('closeHelp').onclick=()=>$('helpDialog').close();
-$('map').onclick=e=>{if(!state||isSwarm(state))return;const bounds=$('map').getBoundingClientRect(),x=(e.clientX-bounds.left)*$('map').width/bounds.width,y=(e.clientY-bounds.top)*$('map').height/bounds.height,R=Math.max(8,Math.min(($('map').width-36)/(Math.sqrt(3)*(NQ+NR/2)),($('map').height-32)/(1.5*NR+.5)))*mapZoom,OX=$('map').width/2-Math.sqrt(3)*(NQ/2+NR/4)*R,OY=$('map').height/2-1.5*(NR-1)/2*R;let best=null,dist=Infinity;for(const side of activeSlots(state)){const sh=state.ships[side];if(sh.dead)continue;const px=OX+R*Math.sqrt(3)*(sh.q+sh.r/2),py=OY+R*1.5*sh.r,d=Math.hypot(x-px,y-py);if(d<dist){dist=d;best=side}}if(dist<R*1.2){inspectedSide=best===role?null:best;render()}};
+$('map').onclick=e=>{if(!state||isSwarm(state))return;const p=canvasCoordinates($('map'),e.clientX,e.clientY);if(!p)return;const {x,y}=p,R=Math.max(8,Math.min(($('map').width-36)/(Math.sqrt(3)*(NQ+NR/2)),($('map').height-32)/(1.5*NR+.5)))*mapZoom,OX=$('map').width/2-Math.sqrt(3)*(NQ/2+NR/4)*R,OY=$('map').height/2-1.5*(NR-1)/2*R;let best=null,dist=Infinity;for(const side of activeSlots(state)){const sh=state.ships[side];if(sh.dead)continue;const px=OX+R*Math.sqrt(3)*(sh.q+sh.r/2),py=OY+R*1.5*sh.r,d=Math.hypot(x-px,y-py);if(d<dist){dist=d;best=side}}if(dist<R*1.2){inspectedSide=best===role?null:best;render()}};
+attachHexInspector({
+ canvas:$('map'),dialog:$('hexInspectDialog'),
+ geometry:()=>{const c=$('map'),R=Math.max(8,Math.min((c.width-36)/(Math.sqrt(3)*(NQ+NR/2)),(c.height-32)/(1.5*NR+.5)))*mapZoom;
+  return {R,ox:c.width/2-Math.sqrt(3)*(NQ/2+NR/4)*R,oy:c.height/2-1.5*(NR-1)/2*R,nq:NQ,nr:NR}},
+ battle:()=>state&&!animation&&!fireReplay?state:null,rocksFor
+});
 function refreshPreview(){if($('plan').value.length)rechargeQueued=false;if(state&&!animation)draw();$('moveChips').innerHTML=[...$('plan').value.toUpperCase()].map((m,i)=>'<span class="chip">'+(i+1)+': '+({F:'↑ FWD',L:'↖ LEFT',R:'↗ RIGHT'}[m]||'?')+'</span>').join('');if(!state||!role)return;const self=isSwarm(state)&&role==='guest'?(state.fleet?.[selectedSwarm]||state.ships.guest):state.ships[role];try{const p=$('plan').value.toUpperCase();const v=predict(self,p);$('preview').textContent='END HEX '+v.q+','+v.r+' · '+facingNames[v.d]+(self.stabilizer?' · HEADING MAY VARY':'')}catch(e){$('preview').textContent='INVALID VECTOR: '+e.message}updateMovementGuidance()}
 $('plan').addEventListener('input',refreshPreview);
 $('targetShip').addEventListener('change',()=>{if(state)render()});

@@ -1,3 +1,4 @@
+import {defaultWeaponTarget,targetDescription,attachHexInspector} from './tactical-inspection.js?v=1';
 import {runFirePlayback,createLiveLog,renderCombatLog,normalizeCombatLog,unlockCombatAudio,playCombatSound} from './combat-playback.js?v=2';
 // Offline AI controller for the same tactical interface used by multiplayer.
 import {chooseComputerVector,initial,initialSwarm,apply,predict,moveLimit,turnLimit,weaponTargets,weaponArc,usableWeaponKinds,fireControlCrewReason,rocksFor,distance,facingToTarget,dirs,NQ,NR,activeFleet,isSwarm} from './local-combat-engine.js?v=3';
@@ -144,9 +145,9 @@ function firingTargets(){
    const id=kind+(i+1),arc=weaponArc('host',movementOrders.host,kind,i);
    const options=weaponTargets(state,'host',kind,i,arc,movementOrders.host);
    if(!options.length)continue;
-   if(targetDraft[id]===undefined)targetDraft[id]=options[0].id;
+   if(targetDraft[id]===undefined||targetDraft[id]!=='none'&&!options.some(t=>t.id===targetDraft[id]))targetDraft[id]=defaultWeaponTarget(kind,options);
    const selected=targetDraft[id];
-   rows.push('<label>'+kind.toUpperCase()+' '+(i+1)+'</label><select class="target-assignment" data-weapon="'+id+'"><option value="none">HOLD FIRE</option>'+options.map(t=>'<option value="'+t.id+'"'+(selected===t.id?' selected':'')+'>'+(t.id.startsWith('asteroid:')?'CLEAR ASTEROID '+t.id.slice(9):t.id.toUpperCase())+' · '+t.range+' HEX · TO HIT '+t.toHit+'</option>').join('')+'</select>');
+   rows.push('<label>'+kind.toUpperCase()+' '+(i+1)+'</label><select class="target-assignment" data-weapon="'+id+'"><option value="none">HOLD FIRE</option>'+options.map(t=>'<option value="'+t.id+'"'+(selected===t.id?' selected':'')+'>'+targetDescription(state,t.id)+' · '+t.range+' HEX · TO HIT '+t.toHit+'</option>').join('')+'</select>');
   }
  }
  if(!rows.length){
@@ -180,9 +181,9 @@ function blossomRows(){
      if(!blossomMissiles[r])continue;
     }
     const targets=weaponTargets(aim,'host',kind,i,weaponArc,{arc:weaponArc});
-    if(blossomTargets[r][key]===undefined)blossomTargets[r][key]=targets[0]?.id||'none';
+    if(blossomTargets[r][key]===undefined||blossomTargets[r][key]!=='none'&&!targets.some(t=>t.id===blossomTargets[r][key]))blossomTargets[r][key]=defaultWeaponTarget(kind,targets);
     const current=blossomTargets[r][key];
-    rows.push('<label>'+kind.toUpperCase()+' '+(i+1)+'</label><select class="blossom-target" data-rotation="'+r+'" data-weapon="'+key+'"><option value="none">HOLD FIRE</option>'+targets.map(t=>'<option value="'+t.id+'"'+(current===t.id?' selected':'')+'>'+(t.id.startsWith('asteroid:')?'ASTEROID '+t.id.slice(9):t.id.toUpperCase())+' · '+t.range+' HEX · TO HIT '+t.toHit+'</option>').join('')+'</select>');
+    rows.push('<label>'+kind.toUpperCase()+' '+(i+1)+'</label><select class="blossom-target" data-rotation="'+r+'" data-weapon="'+key+'"><option value="none">HOLD FIRE</option>'+targets.map(t=>'<option value="'+t.id+'"'+(current===t.id?' selected':'')+'>'+targetDescription(aim,t.id)+' · '+t.range+' HEX · TO HIT '+t.toHit+'</option>').join('')+'</select>');
    }
   }
   rows.push('</section>');
@@ -401,6 +402,12 @@ $('map').onclick=e=>{
  ].map(([k,v])=>'<div class="telemetry-line"><span>'+k+'</span><strong>'+v+'</strong></div>').join('');
  $('inspectDialog').showModal();
 };
+attachHexInspector({
+ canvas:$('map'),dialog:$('hexInspectDialog'),
+ geometry:()=>{const c=$('map'),R=Math.min((c.width-50)/(Math.sqrt(3)*(NQ+NR/2)),(c.height-50)/(1.5*NR+.5))*zoom;
+  return {R,ox:c.width/2-Math.sqrt(3)*(NQ/2+NR/4)*R,oy:c.height/2-1.5*(NR-1)/2*R,nq:NQ,nr:NR}},
+ battle:()=>state&&!moving&&!localFireReplay?state:null,rocksFor
+});
 $('closeInspect').onclick=()=>$('inspectDialog').close();
 $('submit').onclick=beginTargeting;
 $('fireSubmit').onclick=commitFiring;
