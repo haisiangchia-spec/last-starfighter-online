@@ -3,7 +3,7 @@ import { getAuth, signInAnonymously, onAuthStateChanged, connectAuthEmulator } f
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 const $=id=>document.getElementById(id);
-let auth,db,uid=null,room=null,role=null,unsubscribe=null,current=null,launchPreparing=false;
+let auth,db,uid=null,room=null,role=null,unsubscribe=null,current=null,launchPreparing=false,launchExpectedSeed=null;
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const roomCodePattern=/^[A-HJ-NP-Z2-9]{8}$/;
 const inviteUrl=code=>{const url=new URL('./index.html',location.href);url.search='';url.hash='room='+code;return url.toString()};
@@ -71,7 +71,7 @@ function show(r){
  $('balanceState').className=equal?'ok':'wait';
  $('sessionState').textContent=launchPreparing?'PREPARING NEW BATTLE · RANDOMIZING FIELD':ready?'LAUNCH AVAILABLE · '+host.length+'v'+guest.length:blockers.join(' · ');
  if(launchPreparing){$('launch').disabled=true;$('launch').textContent='PREPARING NEW BATTLE';
-  if(ready){launchPreparing=false;location.href='./online-battle.html#room='+room;return}
+  if(ready&&launchExpectedSeed!==null&&currentSeed(r)===launchExpectedSeed){launchPreparing=false;launchExpectedSeed=null;location.href='./online-battle.html#room='+room;return}
  }
 }
 function subscribe(code){unsubscribe?.();room=code;unsubscribe=onSnapshot(doc(db,'rooms',room),snap=>{
@@ -154,11 +154,12 @@ $('launch').onclick=async()=>{
  launchPreparing=true;$('launch').disabled=true;$('launch').textContent='GENERATING NEW BATTLE';
  try{
   const seed=freshBattleSeed(currentSeed(current));
+  launchExpectedSeed=seed;
   await updateDoc(doc(db,'rooms',room),{seed,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false});
   notice('NEW BATTLE SEED '+seed+' · synchronizing all pilots.');
   // Live roster listener navigates only once all joined pilots have auto-armed.
- }catch(e){launchPreparing=false;error(e);if(current)show(current)}
+ }catch(e){launchPreparing=false;launchExpectedSeed=null;error(e);if(current)show(current)}
 };
 $('copy').onclick=async()=>{if(!room)return;const url=inviteUrl(room);$('inviteUrl').value=url;try{await navigator.clipboard.writeText(url);notice('Invitation link copied — paste it into WhatsApp or email.')}catch{ $('inviteUrl').focus();$('inviteUrl').select();try{document.execCommand('copy');notice('Invitation link selected/copied. Paste into WhatsApp or email.')}catch{notice('Select the invitation URL and copy it to share.')} }};
-$('leave').onclick=()=>{unsubscribe?.();unsubscribe=null;launchPreparing=false;room=null;role=null;current=null;$('roomPanel').hidden=true;showJoinedPanels(false);history.replaceState(null,'',location.pathname);notice('Left room view. Your room membership remains reserved so you can reconnect using the same browser.')} ;
+$('leave').onclick=()=>{unsubscribe?.();unsubscribe=null;launchPreparing=false;launchExpectedSeed=null;room=null;role=null;current=null;$('roomPanel').hidden=true;showJoinedPanels(false);history.replaceState(null,'',location.pathname);notice('Left room view. Your room membership remains reserved so you can reconnect using the same browser.')} ;
 if(!firebaseConfig.apiKey||firebaseConfig.apiKey==='REPLACE_ME'||firebaseConfig.projectId==='REPLACE_ME'){$('authStatus').textContent='Firebase configuration required';$('setupHint').hidden=false;notice('Follow SETUP.md to configure the Firebase project.')}else{try{const app=initializeApp(firebaseConfig);auth=getAuth(app);db=getFirestore(app);if(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('emulator')){connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});connectFirestoreEmulator(db,'127.0.0.1',8080)}onAuthStateChanged(auth,async user=>{if(!user){try{await signInAnonymously(auth)}catch(e){error(e)}return}uid=user.uid;$('authStatus').textContent='CONNECTED · ANONYMOUS PILOT';$('create').disabled=false;$('join').disabled=false;const match=location.hash.match(/(?:^#|[&#])room=([A-HJ-NP-Z2-9]{8})(?:$|&)/i);if(match){const code=match[1].toUpperCase();$('codeInput').value=code;pendingInvite=code;$('joinHint').textContent='Invitation received · '+code+' · join with your callsign.';if(!room)await joinRoom(code)}});}catch(e){error(e)}}
