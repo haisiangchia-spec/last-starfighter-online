@@ -159,3 +159,12 @@ small{color:var(--muted)!important}
 .flight-command-panel #movementRestrictions:not(:empty){margin:10px 0}
 .flight-command-panel .movement-cap{margin:2px 0 12px}
 .flight-command-panel #movementControls>.controls{margin-top:8px}
+
+/* Fire Control is a peer of Flight Command, with identical accordion header. */
+.battle-left>.fire-control-panel{width:100%;min-width:0}
+.battle-left>.fire-control-panel>.panel-accordion-content>.pad{padding:13px 16px!important}
+.battle-left>.fire-control-panel #fireCommitWrap{margin:14px 0!important}
+.battle-left>.fire-control-panel #fireCommitWrap button{min-height:44px!important;width:100%}
+.battle-left>.fire-control-panel .controls{display:flex;gap:8px;flex-wrap:wrap}
+.battle-left>.fire-control-panel #recharge{min-height:42px!important}
+@media(max-width:520px){.battle-left>.fire-control-panel>.panel-accordion-content>.pad{padding:10px!important}}
