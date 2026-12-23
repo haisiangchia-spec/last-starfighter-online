@@ -1261,14 +1261,16 @@ test('private room can offer an authenticated CPU pilot without modifying Firest
  assert.match(page,/id="computerOption"/);
  assert.match(page,/id="addComputer"/);
  assert.match(lobby,/function generateComputerCallsign|const generateComputerCallsign=/);
- assert.match(lobby,/initializeApp\(firebaseConfig,'starfighter-ai-pilot'\)/);
- assert.match(lobby,/runTransaction\(computerDb/);
+ assert.match(lobby,/starfighter-ai-pilot/);
+ assert.match(lobby,/starfighter-ai-pilot-2/);
+ assert.match(lobby,/runTransaction\(bot\.db/);
  assert.match(lobby,/const side=hosts<guests\?'host':'guest'/);
  assert.match(lobby,/if\(hosts===guests\)throw Error/);
  assert.match(lobby,/ensureComputerReady\(code,data\)/);
  assert.match(battle,/initializeComputerPilot\(r\)/);
- assert.match(battle,/submitComputerOrder\(incoming\)/);
- assert.match(battle,/writeBatch\(computerDb\)/);
+ assert.match(battle,/submitComputerOrder\(incoming,pilot\)/);
+ assert.match(battle,/writeBatch\(pilot\.db\)/);
+ assert.match(battle,/for\(const pilot of computerPilots\)/);
  assert.match(battle,/\['submitted\.'\+slot\]:true/);
 });
 test('CPU Gunstar and Deck Fighter produce legal sealed movement and fire targets',()=>{
@@ -1289,4 +1291,31 @@ test('CPU Gunstar and Deck Fighter produce legal sealed movement and fire target
   assert.ok(['guard','laser+particle','laser+particle+missile'].includes(fire.fire));
   assert.ok(fire.targets&&typeof fire.targets==='object');
  }
+});
+test('computer pilot submits independently authorized movement and targeting documents',async()=>{
+ const battle=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ const coreStart=battle.indexOf('const dirs='),coreEnd=battle.indexOf('let visualEffects=null');
+ const aiStart=battle.indexOf('function computerPlan('),aiEnd=battle.indexOf('async function initialize()',aiStart);
+ const writes=[];
+ const stubs=`const room='ABCDEFGH';
+ const structuredClone=x=>JSON.parse(JSON.stringify(x));
+ const $=()=>({textContent:''});
+ const computerSubmissions=new Set();
+ const doc=(_,...parts)=>parts.join('/');
+ const writeBatch=()=>({set:(path,data)=>writes.push({path,data,type:'set'}),update:(path,data)=>writes.push({path,data,type:'update'}),commit:async()=>true});`;
+ const api=new Function('writes',stubs+battle.slice(coreStart,coreEnd)+battle.slice(aiStart,aiEnd)+'return {initial,apply,computerOrders,submitComputerOrder};')(writes);
+ const bot={slot:'guest',db:{},auth:{currentUser:{uid:'cpu-123'}}};
+ const initial=api.initial(false,1948);initial.matchId='test-battle-uid';
+ await api.submitComputerOrder(initial,bot);
+ assert.match(writes[0].path,/combatOrders\/test-battle-uid_1_guest$/);
+ assert.equal(writes[0].data.owner,'cpu-123');
+ assert.deepEqual(writes[1].data,{'submitted.guest':true});
+ const orders=api.computerOrders(initial,'guest');
+ const next=api.apply(initial,{host:{plan:'FF',fire:'laser+particle',arc:0},guest:orders},'move');
+ next.matchId='test-battle-uid';
+ writes.length=0;
+ await api.submitComputerOrder(next,bot);
+ assert.match(writes[0].path,/combatOrders\/test-battle-uid_1_guest_target$/);
+ assert.ok(writes[0].data.targets&&typeof writes[0].data.targets==='object');
+ assert.deepEqual(writes[1].data,{'submitted.guest':true});
 });
