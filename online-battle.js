@@ -939,8 +939,9 @@ function renderPhaseGuide(){
  if(!state||!role)return;
  const phase=state.phase,movement=phase==='orders';
  if(phase!==lastCommandSectionPhase){
-  if(phase==='targeting')$('fireControlSection').open=true;
+  if(phase==='targeting'){$('flightCommandPanel').open=false;$('fireControlSection').open=true}
   if(movement){$('flightCommandPanel').open=true;$('fireControlSection').open=false}
+  if(phase==='finished'){$('flightCommandPanel').open=false;$('fireControlSection').open=false}
   lastCommandSectionPhase=phase;
  }
  $('movementControls').hidden=!movement;
