@@ -1035,103 +1035,93 @@ const hudPaths={
  pilot:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-3c0-5 16-5 16 0v3"/>',
  aim:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/>',
  lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
- alert:'<path d="m12 2 10 19H2zM12 9v5m0 3h.01"/>'
+ alert:'<path d="m12 2 10 19H2zM12 9v5m0 3h.01"/>',
+ engine:'<path d="M4 12h4l3-7 4 14 3-7h2M2 4h4m12 0h4M2 20h4m12 0h4"/>',
+ steer:'<path d="M12 20V9m0 0-5 5m5-5 5 5M4 5h16"/>',
+ arc:'<path d="M4 17a10 10 0 0 1 16 0M12 17V7m-4 7 4 3 4-3"/>',
+ channel:'<path d="M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-8 3v6m8-6v6"/>',
+ gyro:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="5" ry="9"/><path d="M3 12h18"/>',
+ crew:'<circle cx="12" cy="7" r="3"/><path d="M6 21v-4a6 6 0 0 1 12 0v4M3 4h3m12 0h3"/>',
+ life:'<path d="M3 12h3l3-7 5 14 3-7h4"/>',
+ asteroid:'<path d="m8 2 8 1 6 7-3 9-9 3-8-8 2-9z"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>'
 };
 function hudIcon(name){return '<svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">'+(hudPaths[name]||hudPaths.alert)+'</svg>'}
 function hudShipName(slot){return slot.startsWith('host')?'GUNSTAR '+(slot==='host2'?'02':'01'):'DECK FIGHTER '+(slot==='guest2'?'02':'01')}
-function hudFlags(ship){
- const a=[];
- const steer={noL:'NO LEFT',noR:'NO RIGHT',lockL:'FORCED LEFT',lockR:'FORCED RIGHT',lockF:'STRAIGHT ONLY'};
- if(ship.restrict)a.push(steer[ship.restrict]||'STEERING');
- if(ship.stabilizer)a.push('RANDOM VECTOR');
- if(ship.half)a.push('HALF SPEED ×'+ship.half);
- if(ship.constant!==undefined&&ship.constant!==null)a.push('SPEED LOCK '+ship.constant);
- if(ship.unconsciousPilot||ship.pilot>=6)a.push('PILOT DISABLED');
- if(ship.unconsciousGunner||ship.gunner>=6)a.push('GUNNER DISABLED');
- if(ship.nextRestrict)a.push('NEXT: STEERING');
- if(ship.nextStabilizer)a.push('NEXT: RANDOM');
- if(ship.nextHalf)a.push('NEXT: HALF SPEED');
- if(ship.nextConstant||ship.deferredConstant)a.push('NEXT: SPEED LOCK');
- if(ship.life)a.push('LIFE SUPPORT '+ship.life);
- return a;
-}
-
 function hudCrewStatus(ship,key){
  const hits=ship[key]||0,unconscious=ship[key==='pilot'?'unconsciousPilot':'unconsciousGunner']||0;
  if(hits>=6)return 'KILLED';
  if(unconscious===2)return 'UNCONSCIOUS · NEXT TURN';
- if(unconscious===1)return 'UNCONSCIOUS · RECOVERY CHECK';
+ if(unconscious===1)return 'UNCONSCIOUS · RECOVERY';
  return hits?'WOUNDED '+hits+'/6':'FIT';
 }
-function hudSystemDetails(slot,ship){
- const gun=teamSide(slot)==='host',engine=ship.engine||0,hull=ship.hull||0;
+function hudTile([icon,value,label,detail,condition='ok']){
+ // Every tile carries its mechanical impact in visible text; title/aria
+ // provide the full explanation to hover, focus and assistive technology.
+ const description=label+': '+value+(detail?' · '+detail:'');
+ return '<div class="hud-tile '+condition+'" title="'+escapeHtml(description)+'" aria-label="'+escapeHtml(description)+'">'+
+  hudIcon(icon)+'<strong>'+escapeHtml(value)+'</strong><span>'+escapeHtml(label)+'</span>'+
+  (detail?'<small>'+escapeHtml(detail)+'</small>':'')+'</div>';
+}
+function hudGroup(label,tiles){
+ return '<div class="hud-group"><div class="hud-subtitle">'+label+'</div><div class="hud-tile-grid">'+tiles.map(hudTile).join('')+'</div></div>';
+}
+function hudCard(slot,ship,isEnemy,isFriendly=false){
+ const gun=teamSide(slot)==='host',maxLasers=gun?2:3,engine=ship.engine||0,hull=ship.hull||0;
  const mobilityArcs=Math.max(Math.floor(engine/2),Math.floor(hull/4));
  const lostChannels=Math.max(Math.floor(engine/4),Math.floor(hull/8));
  const channels=Math.max(1,3-lostChannels);
- const attackPenalty=Math.min(4,Math.max(mobilityArcs,ship.aim||0));
- const steering={lockL:'FORCED LEFT EACH HEX',lockR:'FORCED RIGHT EACH HEX',lockF:'STRAIGHT ONLY',noL:'NO LEFT TURNS',noR:'NO RIGHT TURNS'};
- const pending=[];
- if(ship.nextRestrict)pending.push('STEERING RESTRICTION');
- if(ship.nextStabilizer)pending.push('RANDOM MANOEUVRE');
- if(ship.nextHalf)pending.push('HALF SPEED ×'+ship.nextHalf);
- if(ship.nextConstant)pending.push('NO SPEED CHANGE');
- if(ship.deferredConstant)pending.push('DEFERRED SPEED LOCK · '+(ship.deferredSpeedTurns||0)+' TURN(S)');
- const lines=[
- ['FUSELAGE DAMAGE',hull+'/20',hull>0],
- ['ENGINE DAMAGE',engine+'/10',engine>0],
- ['MOBILITY ARCS LOST',mobilityArcs+'',mobilityArcs>0],
- ['VECTOR SYSTEMS LOST',lostChannels+'',lostChannels>0],
- ['STEERING',ship.stabilizer?'RANDOM · STABILIZER DAMAGED':ship.pilot>=6?'PILOT KILLED · UNCONTROLLED':steering[ship.restrict]||'NORMAL',!!ship.stabilizer||!!ship.restrict||ship.pilot>=6],
- ['SPEED LOCK',ship.constant!=null?'MUST MOVE '+ship.constant+' HEX':'NONE',ship.constant!=null],
- ['SPEED / TURNS',moveLimit(ship)+' HEX / '+turnLimit(ship)+' TURNS',moveLimit(ship)<5||turnLimit(ship)<3],
- ['LASER MOUNTS',Math.max(0,(gun?2:3)-(ship.laserLoss||0))+'/'+(gun?2:3),!!ship.laserLoss],
- ['PARTICLE CANNON',ship.particleLost?'DESTROYED':'OPERATIONAL',!!ship.particleLost],
- ['MISSILE RACK',ship.missileLost?'DESTROYED':'OPERATIONAL',!!ship.missileLost],
- ['PHOTON AMMO',(ship.missiles??4)+' REMAINING',(ship.missiles??4)<4],
- ['FIRE CHANNELS',channels+'/3',channels<3],
- ['TARGETING PENALTY','+'+attackPenalty,attackPenalty>0],
- ['PILOT',hudCrewStatus(ship,'pilot'),!!ship.pilot||!!ship.unconsciousPilot],
- ...(gun?[['GUNNER',hudCrewStatus(ship,'gunner'),!!ship.gunner||!!ship.unconsciousGunner]]:[]),
- ['FIRE STATUS',ship.dead?'SHIP DESTROYED':gun&&ship.gunner>=6?'GUNNER KILLED':gun&&ship.unconsciousGunner===1?'GUNNER UNCONSCIOUS':ship.power<=0?'NO POWER':'READY',!!ship.dead||(gun&&(ship.gunner>=6||ship.unconsciousGunner===1))||ship.power<=0],
- ['LIFE SUPPORT',ship.life?'FAILURE · '+ship.life+' TURN(S) LEFT':'OPERATIONAL',!!ship.life],
- ['NEXT-TURN DAMAGE',pending.join(' / ')||'NONE',pending.length>0],
- ['ASTEROID CHECKS',(ship.asteroidChecks||0)+' CHECKS / '+(ship.asteroidImpacts||0)+' IMPACTS',(ship.asteroidImpacts||0)>0],
- ['HULL STATUS',ship.dead?'DESTROYED':hull?'DAMAGED · '+hull+'/20':'INTACT',ship.dead||hull>0]
+ const aimPenalty=Math.min(4,Math.max(mobilityArcs,ship.aim||0));
+ const hp=Math.max(0,ship.hp??(20-hull));
+ const noGun=gun&&(ship.gunner>=6||ship.unconsciousGunner===1),noPilot=!gun&&(ship.pilot>=6||ship.unconsciousPilot===1);
+ const noFire=!!ship.dead||noGun||noPilot||(ship.power??20)<=0;
+ const steer={noL:'NO LEFT',noR:'NO RIGHT',lockL:'LEFT ONLY',lockR:'RIGHT ONLY',lockF:'STRAIGHT'};
+ const steering=ship.pilot>=6?'UNCONTROLLED':ship.stabilizer?'RANDOM':steer[ship.restrict]||'FREE';
+ const speed=ship.constant!=null?'LOCK '+ship.constant:ship.half?'HALF ×'+ship.half:'NORMAL';
+ const plannedArcs=(state?.movementOrders?.[slot]||{});
+ const arcNames={0:'FWD',1:'RIGHT',5:'LEFT',3:'AFT'};
+ const currentArc=gun?(arcNames[Number(plannedArcs.arc??0)]||'FWD'):'PORT / STBD / AFT';
+ const pending=[
+  ...(ship.nextRestrict?['STEERING']:[]),
+  ...(ship.nextStabilizer?['GYRO']:[]),
+  ...(ship.nextHalf?['HALF ×'+ship.nextHalf]:[]),
+  ...(ship.nextConstant?['SPEED LOCK']:[]),
+  ...(ship.deferredConstant?['DEFER '+(ship.deferredSpeedTurns||0)+'T']:[])
  ];
- return '<details class="hud-card-details"><summary>System details</summary><div class="hud-detail-list">'+
- lines.map(([label,value,damaged])=>'<div class="hud-detail-line'+(damaged?' damaged':'')+'"><span>'+label+'</span><strong>'+value+'</strong></div>').join('')+
- '</div></details>';
-}
-
-function hudCard(slot,ship,isEnemy,isFriendly=false){
- const lost=!!ship.dead,baseLasers=slot.startsWith('host')?2:3;
- const remaining=Math.max(0,baseLasers-(ship.laserLoss||0));
- const weaponGroups=Math.max(1,3-Math.max(Math.floor((ship.engine||0)/4),Math.floor((ship.hull||0)/8)));
- const engineDam=ship.engine||0,hullDam=ship.hull||0,aimDam=Math.min(4,Math.max(ship.aim||0,Math.floor((ship.engine||0)/2),Math.floor((ship.hull||0)/4)));
- const badges=hudFlags(ship);
- const stats=[
- ['hull',Math.max(0,ship.hp??(20-hullDam))+'/20','HULL',hullDam>=12?'critical':hullDam?'warning':''],
- ['power',Math.max(0,ship.power??20),'POWER',(ship.power??20)<=3?'critical':(ship.power??20)<=8?'warning':''],
- ['move',moveLimit(ship),'MOVE',engineDam||hullDam?'warning':''],
- ['turn',turnLimit(ship),'TURNS',turnLimit(ship)<3?'warning':'']
+ const core=[
+  ['hull',hp+'/20','HULL',hull?'FUSELAGE '+hull+'/20':'INTACT',ship.dead?'offline':hull?'damaged':'ok'],
+  ['power',String(ship.power??20),'POWER',ship.power<=0?'WEAPONS OFF':(ship.power??20)<=5?'LOW':'AVAILABLE',(ship.power??20)<=0?'offline':(ship.power??20)<=5?'caution':'ok']
  ];
- const systems=[
- ['laser',remaining+'/'+baseLasers,'LASERS',remaining===0?'offline':remaining<baseLasers?'damaged':'','Laser mounts '+remaining+' of '+baseLasers+' operational'],
- ['particle',ship.particleLost?'OFF':'ON','PARTICLE',ship.particleLost?'offline':'','Particle cannon '+(ship.particleLost?'destroyed':'available')],
- ['missile',ship.missileLost?'OFF':(ship.missiles??0),'PHOTON',ship.missileLost||(ship.missiles??0)===0?'offline':(ship.missiles??0)<2?'damaged':'','Missile rack and ammunition'],
- ['aim','+'+aimDam,'TARGET',aimDam?'damaged':'','Effective targeting penalty +'+aimDam]
+ const movement=[
+  ['move',String(moveLimit(ship)),'MOVE','HEX / TURN',moveLimit(ship)<5?'damaged':'ok'],
+  ['turn',String(turnLimit(ship)),'TURNS','MAX TURNING',turnLimit(ship)<3?'damaged':'ok'],
+  ['engine',engine+'/10','ENGINE',mobilityArcs?mobilityArcs+' ARC(S) LOST':'VECTOR NOMINAL',engine?'damaged':'ok'],
+  ['steer',steering,'STEERING',ship.stabilizer?'DIRECTION 1D6':ship.restrict?'RESTRICTED':'NO RESTRICTION',steering==='FREE'?'ok':ship.pilot>=6?'offline':'damaged'],
+  ['lock',speed,'SPEED',ship.constant!=null?'EXACT MOVES':ship.half?'REDUCED SPEED':'UNRESTRICTED',speed==='NORMAL'?'ok':'damaged'],
+  ['gyro',ship.stabilizer?'RANDOM':'OK','STABILIZER',ship.stabilizer?'HEADING PER HEX':'OPERATIONAL',ship.stabilizer?'damaged':'ok']
  ];
- if(lost)badges.unshift('SHIP DESTROYED');
- if(engineDam)badges.unshift('ENGINE '+engineDam+'/10');
- if(weaponGroups<3)badges.push('FIRE GROUPS '+weaponGroups+'/3');
- if(ship.pilot)badges.push('PILOT '+ship.pilot+'/6');
- if(ship.gunner)badges.push('GUNNER '+ship.gunner+'/6');
- const cards=stats.map(([icon,value,label,severity])=>'<div class="hud-stat '+severity+'" title="'+label+'"><svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">'+hudPaths[icon]+'</svg><b>'+value+'</b><span>'+label+'</span></div>').join('');
- const devices=systems.map(([icon,value,label,severity,tip])=>'<div class="hud-system '+severity+'" title="'+tip+'" aria-label="'+tip+'">'+hudIcon(icon)+'<strong>'+value+'</strong><span>'+label+'</span></div>').join('');
- return '<article class="hud-vessel'+(isEnemy?' enemy':isFriendly?' friendly':'')+'" aria-label="'+(isEnemy?'Enemy':isFriendly?'Friendly':'Your')+' ship '+hudShipName(slot)+'"><div class="vessel-name"><span class="vessel-id">'+(isEnemy?'◈ ':'◇ ')+hudShipName(slot)+'</span><small>'+(isEnemy?'ENEMY':isFriendly?'ALLY':'YOU')+'</small></div>'+
- '<div class="hud-stats">'+cards+'</div><div class="hud-subtitle">SYSTEMS</div><div class="hud-systems">'+devices+'</div>'+
- '<div class="hud-alert">'+(badges.length?badges.map(flag=>'<span class="hud-flag'+(/DESTROYED|DISABLED|LIFE SUPPORT/.test(flag)?' critical':'')+'">'+flag+'</span>').join(''):'<span class="hud-flag ok">✓ SYSTEMS NOMINAL</span>')+'</div>'+
- '<div class="hud-statusrow" style="margin-top:9px">'+hudIcon('pilot')+'<span class="hud-small">HEX '+ship.q+','+ship.r+' · HDG '+facingNames[ship.d??0]+'</span></div>'+hudSystemDetails(slot,ship)+'</article>';
+ const lasers=Math.max(0,maxLasers-(ship.laserLoss||0)),ammo=ship.missiles??4;
+ const weapons=[
+  ['laser',lasers+'/'+maxLasers,'LASERS',ship.laserLoss?'MOUNT DAMAGE':'OPERATIONAL',lasers===0?'offline':ship.laserLoss?'damaged':'ok'],
+  ['particle',ship.particleLost?'OFF':'ON','PARTICLE',ship.particleLost?'DESTROYED':'OPERATIONAL',ship.particleLost?'offline':'ok'],
+  ['missile',ship.missileLost?'OFF':String(ammo),'PHOTON',ship.missileLost?'RACK DESTROYED':'MISSILES REMAIN',ship.missileLost?'offline':ammo===0?'caution':'ok'],
+  ['arc',currentArc,'FIRE ARCS',lostChannels?lostChannels+' CHANNEL(S) LOST':gun?'LASERS SHARED':'PORT / STBD / AFT',lostChannels?'damaged':'ok'],
+  ['channel',channels+'/3','CHANNELS','POWERED GROUPS',channels<3?'damaged':'ok'],
+  ['aim','+'+aimPenalty,'TARGET','TO ATTACK ROLL',aimPenalty?'damaged':'ok']
+ ];
+ const crew=[
+  ['pilot',hudCrewStatus(ship,'pilot'),'PILOT','INJURY '+(ship.pilot||0)+'/6',ship.pilot>=6?'offline':ship.pilot||ship.unconsciousPilot?'damaged':'ok'],
+  ...(gun?[['crew',hudCrewStatus(ship,'gunner'),'GUNNER','INJURY '+(ship.gunner||0)+'/6',ship.gunner>=6?'offline':ship.gunner||ship.unconsciousGunner?'damaged':'ok']]:[]),
+  ['life',ship.life?ship.life+' TURNS':'OK','LIFE SUPPORT',ship.life?'FAILURE':'OPERATIONAL',ship.life?'damaged':'ok'],
+  ['alert',noFire?'DISABLED':'READY','FIRE STATUS',noFire?'CANNOT FIRE':'SYSTEMS READY',noFire?'offline':'ok'],
+  ['clock',pending.join(' / ')||'NONE','NEXT TURN',pending.length?'PENDING DAMAGE':'NO PENDING EFFECTS',pending.length?'damaged':'ok'],
+  ['asteroid',(ship.asteroidChecks||0)+' / '+(ship.asteroidImpacts||0),'ASTEROIDS','CHECKS / IMPACTS',(ship.asteroidImpacts||0)>0?'damaged':'ok']
+ ];
+ return '<article class="hud-vessel'+(isEnemy?' enemy':isFriendly?' friendly':'')+'" aria-label="'+(isEnemy?'Enemy':isFriendly?'Friendly':'Your')+' ship '+hudShipName(slot)+'">'+
+  '<div class="vessel-name"><span class="vessel-id">'+(isEnemy?'◈ ':'◇ ')+hudShipName(slot)+'</span><small>'+(isEnemy?'ENEMY':isFriendly?'ALLY':'YOU')+'</small></div>'+
+  '<div class="hud-statusrow hud-position">'+hudIcon('pilot')+'<span class="hud-small">HEX '+ship.q+','+ship.r+' · HDG '+facingNames[ship.d??0]+'</span></div>'+
+  hudGroup('CORE',core)+hudGroup('VECTOR / MOVEMENT',movement)+hudGroup('WEAPONS / FIRE ARCS',weapons)+hudGroup('CREW / SURVIVAL',crew)+
+  '</article>';
 }
 function updateHudVessels(){
  const el=$('hudDuel');if(!el||!state||!role)return;
@@ -1140,8 +1130,6 @@ function updateHudVessels(){
  const chosen=choices.includes(inspectedSide)?inspectedSide:
   choices.find(slot=>teamSide(slot)!==teamSide(role)&&!state.ships[slot].dead)||
   choices.find(slot=>!state.ships[slot].dead)||choices[0];
- const ownExpanded=el.querySelector('.hud-own .hud-card-details')?.open||false;
- const inspectedExpanded=el.querySelector('.hud-inspected .hud-card-details')?.open||false;
  const controls=choices.length?
   '<div class="hud-ship-picker"><label for="hudShipSelect">SELECT SHIP</label>'+
   '<select id="hudShipSelect" aria-label="Select ship to inspect">'+choices.map(slot=>{
@@ -1154,10 +1142,6 @@ function updateHudVessels(){
   (chosen?'<div class="hud-inspected">'+controls+hudCard(chosen,state.ships[chosen],!friendly,friendly)+'</div>':'');
  const selector=$('hudShipSelect');
  if(selector)selector.onchange=()=>{inspectedSide=selector.value;updateHudVessels()};
- const ownDetails=el.querySelector('.hud-own .hud-card-details');
- const inspectedDetails=el.querySelector('.hud-inspected .hud-card-details');
- if(ownDetails)ownDetails.open=ownExpanded;
- if(inspectedDetails)inspectedDetails.open=inspectedExpanded;
 }
 
 function render(){if(!state||!role)return;
