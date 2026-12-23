@@ -246,3 +246,20 @@ small{color:var(--muted)!important}
 #hudDuel .hud-vessel.friendly{border-color:rgba(0,229,255,.36);background:linear-gradient(145deg,#102f3c,#111c2b)}
 #hudDuel .hud-vessel.friendly .hud-stat{background:#173344}
 #hudDuel .hud-vessel.friendly .vessel-id{color:#82e9fa}
+
+/* All tactical systems visible as icon tiles; red means damage or offline.
+   Compact descriptions show mechanical restrictions at a glance. */
+#hudDuel .hud-group{min-width:0;margin-top:11px}
+#hudDuel .hud-group .hud-subtitle{margin:0 0 6px;font-size:10px}
+#hudDuel .hud-tile-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#hudDuel .hud-tile{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-width:0;min-height:90px;padding:8px 3px;border:1px solid #2a5160;border-radius:9px;background:#142c3a;text-align:center;color:#9cecff}
+#hudDuel .hud-tile .hud-icon{width:19px;height:19px;flex-shrink:0}
+#hudDuel .hud-tile strong{font:700 clamp(11px,1.15vw,15px)/1.2 var(--font-mono);overflow-wrap:anywhere;color:inherit}
+#hudDuel .hud-tile span{font:700 9px/1.25 var(--font-body);color:inherit}
+#hudDuel .hud-tile small{font:600 9px/1.2 var(--font-body);color:inherit;opacity:.88;overflow-wrap:anywhere}
+#hudDuel .hud-tile.damaged,#hudDuel .hud-tile.offline{border-color:#ed5361;background:#431d29;color:#ff8d9a}
+#hudDuel .hud-tile.offline{background:#521923;color:#ffd1d8}
+#hudDuel .hud-tile.caution{border-color:#c18b40;background:#3b2d23;color:#ffca86}
+#hudDuel .hud-vessel.enemy .hud-tile.ok{background:#2b2a35}
+#hudDuel .hud-position{margin-top:6px}
+@media(max-width:430px){#hudDuel .hud-tile-grid{grid-template-columns:repeat(3,minmax(0,1fr))}#hudDuel .hud-tile{min-height:94px;padding:7px 3px}}
