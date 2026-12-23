@@ -1438,3 +1438,19 @@ test('flight command omits redundant plotting banner, zero-step status and nomin
  assert.match(css,/#movementRestrictions:empty/);
  assert.match(page,/id="moveSubmit"/);
 });
+
+test('movement limits show remaining steps and turns and vector buttons never open mobile keyboard',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ const battle=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ assert.match(html,/<span>MOVEMENT STEPS<\/span>/);
+ assert.match(html,/<span>VECTOR TURNS<\/span>/);
+ assert.doesNotMatch(html,/<span>MAX MOVEMENT STEPS<\/span>|<span>MAX VECTOR TURNS<\/span>/);
+ assert.match(battle,/const plannedSteps=plan\.length/);
+ assert.match(battle,/const plannedTurns=\[\.\.\.plan\]\.filter/);
+ assert.match(battle,/maximum-plannedSteps/);
+ assert.match(battle,/turns-plannedTurns/);
+ assert.match(battle,/function closeVectorKeyboard\(\)/);
+ assert.match(battle,/\$\('plan'\)\.blur\(\)/);
+ assert.doesNotMatch(battle,/\$\('plan'\)\.focus\(\)/);
+ assert.match(html,/online-battle\.js\?v=204/);
+});
