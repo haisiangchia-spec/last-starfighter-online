@@ -1391,7 +1391,7 @@ test('map legend and zoom tools are collapsed by default directly below the map'
 test('battle links force a fresh multiplayer HUD page containing collapsed map controls',()=>{
  const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
- assert.ok(lobby.includes('online-battle.html?ui=paced-combat-log-v1#room='));
+ assert.ok(lobby.includes('online-battle.html?ui=active-computer-v1#room='));
  assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
  assert.ok(html.includes('hud-redesign.css?v='));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
@@ -1647,4 +1647,68 @@ test('mission log styles actual firing outcomes separately from red subsystem da
  assert.equal(combatLogTone('KO-DAN LASER 2 2D6 1+2=3 VS 8: MISS'),'miss');
  for(const line of ['DAMAGE RED 2 WHITE 4 → TABLE 2: E1,N','GS-01 DAMAGE RESULT: ENGINE 0 → 1','DF-01 WEAPON DESTROYED: LASER','HOST PILOT UNCONSCIOUS NEXT TURN'])assert.equal(combatLogTone(line),'damage');
  assert.equal(combatLogTone('TURN 3'),'phase');
+});
+
+function computerAutomationFixture(){
+ const js=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ return new Function(js.slice(js.indexOf('const dirs='),js.indexOf('let visualEffects=null'))+
+ js.slice(js.indexOf('function computerPlan('),js.indexOf('async function submitComputerOrder'))+
+ 'return {initial,initialDoubles,apply,predict,computerOrders,computerTargets,chooseComputerVector,rocksFor,distance,dirs};')();
+}
+test('CPU keeps maneuvering when human holds at its former preferred range',()=>{
+ const api=computerAutomationFixture();
+ const hold={plan:'',fire:'none',arc:0};
+ for(const slot of ['host','guest']){
+  let state=api.initial(false,1984);
+  state.ships.host={...state.ships.host,q:6,r:6,d:0};
+  state.ships.guest={...state.ships.guest,q:10,r:6,d:3};
+  for(let turn=1;turn<=4;turn++){
+   // isolate movement behavior from damage and power consumption
+   const ship=state.ships[slot],original={q:ship.q,r:ship.r};
+   const cpu=api.computerOrders(state,slot);
+   assert.ok(cpu.plan.length,slot+' stalled at turn '+turn);
+   assert.doesNotThrow(()=>api.predict(ship,cpu.plan));
+   const moved=api.apply(state,slot==='host'?{host:cpu,guest:hold}:{host:hold,guest:cpu},'move');
+   assert.ok(moved.ships[slot].lastMove>0);
+   assert.notDeepEqual({q:moved.ships[slot].q,r:moved.ships[slot].r},original);
+   assert.equal(moved.ships[slot==='host'?'guest':'host'].lastMove,0);
+   state={...moved,turn:turn+1,phase:'orders'};
+  }
+ }
+});
+test('CPU holds when recharging or disabled but obeys mandatory constant speed',()=>{
+ const api=computerAutomationFixture(),state=api.initial(false,1984),ship=state.ships.guest;
+ ship.q=10;ship.r=6;ship.power=3;
+ assert.equal(api.computerOrders(state,'guest').fire,'guard');
+ assert.equal(api.computerOrders(state,'guest').plan,'');
+ ship.constant=2;ship.restrict='lockF';
+ const forced=api.computerOrders(state,'guest');
+ assert.equal(forced.plan,'FF');
+ assert.notEqual(forced.fire,'guard');
+ assert.doesNotThrow(()=>api.predict(ship,forced.plan));
+ ship.constant=null;ship.restrict=null;ship.power=20;ship.unconsciousPilot=1;
+ assert.equal(api.computerOrders(state,'guest').plan,'');
+});
+test('CPU path planning avoids rocks and offboard vectors whenever a safe attacking route exists',()=>{
+ const api=computerAutomationFixture(),s=api.initial(false,1984);
+ const ship=s.ships.guest,target=s.ships.host;
+ ship.q=9;ship.r=6;target.q=4;target.r=6;
+ const rocks=new Set(['8,6']); // mandatory first hex for all non-hold vectors
+ assert.equal(api.chooseComputerVector(ship,[target],rocks,1),'');
+ const plan=api.chooseComputerVector(ship,[target],new Set(['7,6']),1);
+ assert.ok(plan.length);
+ let q=ship.q,r=ship.r,d=ship.d;
+ for(const step of plan){q+=api.dirs[d][0];r+=api.dirs[d][1];assert.notEqual(q+','+r,'7,6');assert.ok(q>=0&&q<19&&r>=0&&r<13);d=(d+(step==='L'?5:step==='R'?1:0))%6}
+});
+test('offline duel and swarm use the same active computer vector decisions',async()=>{
+ const local=await import('../local-combat-engine.js'),api=computerAutomationFixture();
+ const state=local.initial(false,1984);
+ state.ships.host.q=6;state.ships.guest.q=10;
+ const plan=local.chooseComputerVector(state.ships.guest,[state.ships.host],local.rocksFor(state),1);
+ assert.equal(plan,api.computerOrders(state,'guest').plan);
+ assert.ok(plan.length);
+ const swarm=local.initialSwarm(false,1984);
+ const plans=local.activeFleet(swarm).map(([,ship])=>local.chooseComputerVector(ship,[swarm.ships.host],local.rocksFor(swarm),1));
+ assert.ok(plans.filter(Boolean).length>=10);
+ for(const [i,[,ship]] of local.activeFleet(swarm).entries())assert.doesNotThrow(()=>local.predict(ship,plans[i]));
 });

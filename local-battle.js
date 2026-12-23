@@ -1,6 +1,6 @@
 import {runFirePlayback,createLiveLog,renderCombatLog,unlockCombatAudio,playCombatSound} from './combat-playback.js?v=1';
 // Offline AI controller for the same tactical interface used by multiplayer.
-import {initial,initialSwarm,apply,predict,moveLimit,turnLimit,weaponTargets,weaponArc,usableWeaponKinds,fireControlCrewReason,rocksFor,distance,dirs,NQ,NR,activeFleet,isSwarm} from './local-combat-engine.js?v=1';
+import {chooseComputerVector,initial,initialSwarm,apply,predict,moveLimit,turnLimit,weaponTargets,weaponArc,usableWeaponKinds,fireControlCrewReason,rocksFor,distance,facingToTarget,dirs,NQ,NR,activeFleet,isSwarm} from './local-combat-engine.js?v=2';
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
 let scenario=params.get('scenario')==='swarm'?'swarm':'duel';
@@ -16,24 +16,17 @@ const enemy=()=>isSwarm(state)?activeFleet(state).map(([id,s])=>({id,...s})):sta
 const set=(id,val)=>{const el=$(id);if(el)el.textContent=val};
 const message=msg=>set('status',msg);
 function aiVector(ship,target){
- if(!ship||ship.dead||ship.pilot>=6||ship.unconsciousPilot===1)return '';
- const limit=moveLimit(ship),max=Math.min(limit,ship.type==='swarm'?3:5);
- let best='',bestScore=-Infinity;
- const consider=plan=>{
-  let p;try{p=predict(ship,plan)}catch{return}
-  if(p.q<0||p.q>=NQ||p.r<0||p.r>=NR)return;
-  const range=distance(p,target),delta=Math.abs(((Math.atan2(target.r-p.r,target.q-p.q)*3/Math.PI+6)%6)-p.d);
-  const score=-range*2-Math.min(delta,6-delta)*0.8+plan.length*.12;
-  if(score>bestScore){bestScore=score;best=plan}
- };
- let queue=[''];for(let n=0;n<=max;n++){const next=[];for(const plan of queue){consider(plan);if(n<max)for(const c of ['F','L','R'])next.push(plan+c)}queue=next}
- return best;
+ return chooseComputerVector(ship,[target],rocksFor(state),state.turn);
 }
 function aiOrders(){
  if(scenario==='duel'){
   const foe=state.ships.guest,ours=state.ships.host;
+  let mayHold=true;try{predict(foe,'')}catch{mayHold=false}
+  if((foe.power??20)<=4&&mayHold)return {plan:'',fire:'guard',arc:0,portLaserArc:0,starboardLaserArc:0};
   const plan=aiVector(foe,ours);
-  return {plan,fire:foe.power>0?'laser+particle':'none',arc:0,portLaserArc:0,starboardLaserArc:0};
+  let projected;try{projected=predict(foe,plan)}catch{projected=foe}
+  const relative=(facingToTarget(projected,ours)-projected.d+6)%6;
+  return {plan,fire:foe.power>0?'laser+particle':'none',arc:0,portLaserArc:[4,5].includes(relative)?5:0,starboardLaserArc:[1,2].includes(relative)?1:0};
  }
  const fleetPlans={};for(const [id,ship] of activeFleet(state))fleetPlans[id]=aiVector(ship,state.ships.host);
  return {plan:'',fire:'laser',fleetPlans};

@@ -767,4 +767,45 @@ function applySwarm(s,orders,stage='full'){
 function arcAllowsSwarm(ship,enemy,arc){const relative=(facingToTarget(ship,enemy)-ship.d+6)%6;return ({0:[5,0,1],1:[0,1,2],5:[4,5,0],3:[2,3,4]})[arc]?.includes(relative)===true}
 
 
-export {initial,initialSwarm,initialDoubles,apply,applySwarm,predict,moveLimit,turnLimit,weaponTargets,weaponArc,usableWeaponKinds,fireControlCrewReason,rocksFor,distance,hexLine,blocked,facingToTarget,dirs,NQ,NR,activeFleet,activeSlots,isSwarm,rockKey,damageRows};
+function chooseComputerVector(ship,threats,rocks,turn=1){
+ if(!ship||ship.dead||(ship.pilot||0)>=6||ship.unconsciousPilot===1||!threats.length)return '';
+ const moves=Math.min(5,moveLimit(ship));
+ let best='',bestScore=-Infinity,paths=[''],fallback=null;
+ for(let n=0;n<=moves;n++){
+  const next=[];
+  for(const plan of paths){
+   // Enumerate even invalid prefixes: a constant-speed lock makes shorter
+   // vectors illegal but a complete vector can still be legal.
+   if(n<moves)for(const command of ['F','L','R'])next.push(plan+command);
+   let end;try{end=predict(ship,plan);if(fallback===null)fallback=plan}catch{continue}
+   let q=ship.q,r=ship.r,d=ship.d,hazard=0,offboard=false;
+   for(const command of plan){
+    const [dq,dr]=dirs[d];q+=dq;r+=dr;
+    if(q<0||q>=NQ||r<0||r>=NR){offboard=true;break}
+    if(rocks.has(rockKey(q,r)))hazard+=15;
+    if(command==='L')d=(d+5)%6;else if(command==='R')d=(d+1)%6;
+   }
+   if(offboard)continue;
+   const score=Math.max(...threats.map(target=>{
+    const range=distance(end,target),relative=(facingToTarget(end,target)-end.d+6)%6;
+    const enemyRelative=(facingToTarget(target,end)-(target.d??0)+6)%6;
+    const forward=[5,0,1].includes(relative),enemyForward=[5,0,1].includes(enemyRelative);
+    // Close when distant; at combat range maneuver for usable firing arcs
+    // and avoid the opposing forward arc. A moving target is harder to hit.
+    const rangeScore=range>4?-(range-4)*1.7:range<3?-(3-range)*2:0;
+    const facingScore=forward?1.2:relative===2||relative===4?-1.8:-3;
+    const cover=firingBlocked(end,target,rocks)?-3:0;
+    return rangeScore+facingScore+cover+(enemyForward?0:1.1)-(range===0?8:0);
+   }))-hazard+(plan.length?3:0)+plan.length*.13;
+   // Deterministic turn-dependent tie-break, not dependent on human orders.
+   const tie=plan.length?((turn+plan.split('').reduce((v,c)=>v*3+({F:0,L:1,R:2}[c]),0))%7)*.005:0;
+   if(score+tie>bestScore){bestScore=score+tie;best=plan}
+  }
+  paths=next;
+ }
+ // A ship forced to maintain speed may have no in-bounds route. Still
+ // submit a legal vector and let the authoritative rules resolve its fate.
+ return bestScore===-Infinity?(fallback||''):best;
+}
+
+export {chooseComputerVector,initial,initialSwarm,initialDoubles,apply,applySwarm,predict,moveLimit,turnLimit,weaponTargets,weaponArc,usableWeaponKinds,fireControlCrewReason,rocksFor,distance,hexLine,blocked,facingToTarget,dirs,NQ,NR,activeFleet,activeSlots,isSwarm,rockKey,damageRows};

@@ -864,42 +864,62 @@ async function initializeComputerPilot(roomData){
 
 function computerPlan(battle,slot){
  const ship=battle.ships[slot];
- if(!ship||ship.dead||ship.pilot>=6||ship.unconsciousPilot===1)return '';
  const threats=activeSlots(battle).filter(x=>teamSide(x)!==teamSide(slot)&&!battle.ships[x].dead).map(x=>battle.ships[x]);
- if(!threats.length)return '';
- const target=threats.sort((a,b)=>distance(ship,a)-distance(ship,b))[0];
- const moves=Math.min(5,moveLimit(ship)),rocks=rocksFor(battle);
- let best='',bestScore=-Infinity,paths=[''];
+ return chooseComputerVector(ship,threats,rocksFor(battle),battle.turn);
+}
+function chooseComputerVector(ship,threats,rocks,turn=1){
+ if(!ship||ship.dead||(ship.pilot||0)>=6||ship.unconsciousPilot===1||!threats.length)return '';
+ const moves=Math.min(5,moveLimit(ship));
+ let best='',bestScore=-Infinity,paths=[''],fallback=null;
  for(let n=0;n<=moves;n++){
   const next=[];
   for(const plan of paths){
-   try{
-    const end=predict(ship,plan);
-    if(end.q<0||end.q>=NQ||end.r<0||end.r>=NR)continue;
+   // Enumerate even invalid prefixes: a constant-speed lock makes shorter
+   // vectors illegal but a complete vector can still be legal.
+   if(n<moves)for(const command of ['F','L','R'])next.push(plan+command);
+   let end;try{end=predict(ship,plan);if(fallback===null)fallback=plan}catch{continue}
+   let q=ship.q,r=ship.r,d=ship.d,hazard=0,offboard=false;
+   for(const command of plan){
+    const [dq,dr]=dirs[d];q+=dq;r+=dr;
+    if(q<0||q>=NQ||r<0||r>=NR){offboard=true;break}
+    if(rocks.has(rockKey(q,r)))hazard+=15;
+    if(command==='L')d=(d+5)%6;else if(command==='R')d=(d+1)%6;
+   }
+   if(offboard)continue;
+   const score=Math.max(...threats.map(target=>{
     const range=distance(end,target),relative=(facingToTarget(end,target)-end.d+6)%6;
-    // Favor forward firing solutions and close-but-not-adjacent tactical ranges.
-    let hazard=0;
-    for(let i=1;i<=plan.length;i++){const p=predict(ship,plan.slice(0,i));if(rocks.has(rockKey(p.q,p.r)))hazard+=5}
-    const score=-Math.abs(range-4)*1.5-(relative===0?0:relative===1||relative===5?1:3)-hazard+plan.length*.08;
-    if(score>bestScore){bestScore=score;best=plan}
-    if(n<moves)for(const command of ['F','L','R'])next.push(plan+command);
-   }catch{}
+    const enemyRelative=(facingToTarget(target,end)-(target.d??0)+6)%6;
+    const forward=[5,0,1].includes(relative),enemyForward=[5,0,1].includes(enemyRelative);
+    // Close when distant; at combat range maneuver for usable firing arcs
+    // and avoid the opposing forward arc. A moving target is harder to hit.
+    const rangeScore=range>4?-(range-4)*1.7:range<3?-(3-range)*2:0;
+    const facingScore=forward?1.2:relative===2||relative===4?-1.8:-3;
+    const cover=firingBlocked(end,target,rocks)?-3:0;
+    return rangeScore+facingScore+cover+(enemyForward?0:1.1)-(range===0?8:0);
+   }))-hazard+(plan.length?3:0)+plan.length*.13;
+   // Deterministic turn-dependent tie-break, not dependent on human orders.
+   const tie=plan.length?((turn+plan.split('').reduce((v,c)=>v*3+({F:0,L:1,R:2}[c]),0))%7)*.005:0;
+   if(score+tie>bestScore){bestScore=score+tie;best=plan}
   }
   paths=next;
  }
- return best;
+ // A ship forced to maintain speed may have no in-bounds route. Still
+ // submit a legal vector and let the authoritative rules resolve its fate.
+ return bestScore===-Infinity?(fallback||''):best;
 }
 function computerOrders(battle,slot){
- const ship=battle.ships[slot],lowPower=(ship.power??20)<=4,plan=lowPower?'':computerPlan(battle,slot);
- if(lowPower)return {plan:'',fire:'guard',arc:0,portLaserArc:0,starboardLaserArc:0,fleetPlans:{},target:''};
- const projected=predict(ship,plan);
+ const ship=battle.ships[slot],lowPower=(ship.power??20)<=4;
+ let mayHold=true;try{predict(ship,'')}catch{mayHold=false}
+ const plan=lowPower&&mayHold?'':computerPlan(battle,slot);
+ if(lowPower&&mayHold)return {plan:'',fire:'guard',arc:0,portLaserArc:0,starboardLaserArc:0,fleetPlans:{},target:''};
+ let projected;try{projected=predict(ship,plan)}catch{projected=ship}
  const threats=activeSlots(battle).filter(x=>teamSide(x)!==teamSide(slot)&&!battle.ships[x].dead).map(x=>battle.ships[x]);
  const target=threats.sort((a,b)=>distance(projected,a)-distance(projected,b))[0];
  const relative=target?(facingToTarget(projected,target)-projected.d+6)%6:0;
  const arc=[5,0,1].includes(relative)?0:[0,1,2].includes(relative)?1:[4,5,0].includes(relative)?5:3;
  const portLaserArc=[4,5].includes(relative)?5:0,starboardLaserArc=[1,2].includes(relative)?1:0;
  const missileUseful=target&&!ship.missileLost&&(ship.missiles??0)>0&&distance(projected,target)<=7&&(ship.power??20)>6;
- const fire='laser+particle'+(missileUseful?'+missile':'');
+ const fire=(ship.power??20)>0?'laser+particle'+(missileUseful?'+missile':''):'none';
  return {plan,fire,arc,portLaserArc,starboardLaserArc,fleetPlans:{},target:''};
 }
 function computerTargets(battle,slot){
