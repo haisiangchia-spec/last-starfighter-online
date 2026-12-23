@@ -152,3 +152,10 @@ small{color:var(--muted)!important}
  .panel-accordion>summary.panel-accordion-header,#mapToolsDetails>summary{font-size:10px!important}
  #shipStatusSection #hudDuel{padding:9px}
 }
+
+/* Streamlined Flight Command: eliminate redundant phase, zero-step and nominal-damage rows. */
+.flight-command-panel .phase-bar[hidden]{display:none!important}
+.flight-command-panel #movementRestrictions:empty,.flight-command-panel #moveChips:empty{display:none!important}
+.flight-command-panel #movementRestrictions:not(:empty){margin:10px 0}
+.flight-command-panel .movement-cap{margin:2px 0 12px}
+.flight-command-panel #movementControls>.controls{margin-top:8px}
