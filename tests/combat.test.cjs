@@ -1575,20 +1575,105 @@ test('all system damage is shown in red icon states with visible mechanical cons
  assert.ok(css.includes('#ed5361'));
 });
 
-test('individual gunstar and deck fighter laser arcs are visible and update with selectable arc controls',()=>{
- const js=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
- for(const fragment of ["'L1+L2 ARC'","'L1 ARC'","'L2 ARC'","'L3 ARC'","'FIXED REAR'","'FWD / PORT'","'FWD / STBD'"])assert.ok(js.includes(fragment),'Missing arc '+fragment);
- assert.ok(js.includes("for(const id of ['arc','portLaserArc','starboardLaserArc'])"));
- assert.ok(js.includes('updateHudVessels()'));
+// Execute the real HUD renderer in the same isolated VM as the combat engine.
+// Only the input controls are mocked; targeting and rendering are production code.
+const hudStart=source.indexOf('const hudPaths=');
+const hudEnd=source.indexOf('function updateHudVessels()',hudStart);
+assert.ok(hudStart>=0&&hudEnd>hudStart,'HUD source boundaries changed');
+const escapeLine=source.split('\n').find(line=>line.startsWith('const escapeHtml='));
+vm.runInContext(escapeLine+'\n'+source.slice(hudStart,hudEnd)+'\nthis.hudCard=hudCard;',sandbox);
+function renderArcTiles(battle,slot,role=slot,values={}){
+ sandbox.state=battle;
+ sandbox.role=role;
+ sandbox.document={getElementById:id=>({value:String(values[id]??0)})};
+ const html=sandbox.hudCard(slot,battle.ships[slot],slot!==role);
+ return [...html.matchAll(/class="hud-tile ([^"]+)" title="([^"]+)" aria-label="([^"]+)"/g)]
+  .map(([,condition,title])=>({condition,title}));
+}
+function arcTile(tiles,label,value,condition,detail){
+ assert.ok(tiles.some(tile=>tile.condition===condition&&tile.title===label+': '+value+' · '+detail),
+  'Missing rendered '+condition+' tile '+label+': '+value+' · '+detail);
+}
+
+test('shared Gunstar and independent Deck Fighter HUD arcs reflect live controls and sealed orders',()=>{
+ const battle=scenario();
+ battle.phase='orders';
+ battle.submitted={host:false,guest:false};
+ battle.movementOrders={host:{arc:1},guest:{portLaserArc:5,starboardLaserArc:1}};
+ for(const [arc,value] of [[0,'FWD'],[1,'STBD'],[5,'PORT'],[3,'AFT']]){
+  arcTile(renderArcTiles(battle,'host','host',{arc}),'LASER ARC',value,'ok','2/2 MOUNTS ACTIVE');
+ }
+ let tiles=renderArcTiles(battle,'guest','guest',{portLaserArc:5,starboardLaserArc:1});
+ arcTile(tiles,'L1 ARC','PORT','ok','FWD / PORT');
+ arcTile(tiles,'L2 ARC','STBD','ok','FWD / STBD');
+ arcTile(tiles,'L3 ARC','AFT','ok','FIXED REAR');
+ tiles=renderArcTiles(battle,'guest','guest',{portLaserArc:0,starboardLaserArc:0});
+ arcTile(tiles,'L1 ARC','FWD','ok','FWD / PORT');
+ arcTile(tiles,'L2 ARC','FWD','ok','FWD / STBD');
+ battle.submitted.guest=true;
+ tiles=renderArcTiles(battle,'guest','guest',{portLaserArc:0,starboardLaserArc:0});
+ arcTile(tiles,'L1 ARC','PORT','ok','FWD / PORT');
+ arcTile(tiles,'L2 ARC','STBD','ok','FWD / STBD');
+ battle.phase='targeting';
+ arcTile(renderArcTiles(battle,'host','guest',{arc:3}),'LASER ARC','STBD','ok','2/2 MOUNTS ACTIVE');
+ assert.ok(source.includes("for(const id of ['arc','portLaserArc','starboardLaserArc'])$(id).addEventListener('change',()=>{draw();updateHudVessels()})"));
 });
 
-test('laser arc damage follows actual surviving mounts and destroyed ships are visibly offline',()=>{
- const js=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+test('laser arc selection changes legal targets and the actual firing volley',()=>{
+ for(const [slot,enemy,offset,chosenOrders,expected] of [
+  ['host','guest',[-1,1],{arc:1},[1,2]],
+  ['host','guest',[-1,1],{arc:0},[]],
+  ['guest','host',[0,-1],{portLaserArc:5,starboardLaserArc:1},[1,3]],
+  ['guest','host',[0,-1],{portLaserArc:0,starboardLaserArc:1},[3]],
+  ['guest','host',[-1,1],{portLaserArc:5,starboardLaserArc:1},[2,3]],
+  ['guest','host',[-1,0],{portLaserArc:5,starboardLaserArc:1},[3]]
+ ]){
+  const battle=scenario();
+  Object.assign(battle.ships[slot],{q:8,r:6,d:0});
+  Object.assign(battle.ships[enemy],{q:8+offset[0],r:6+offset[1],d:3});
+  const order={plan:'',fire:'laser',...chosenOrders};
+  const count=slot==='host'?2:3;
+  const eligible=Array.from({length:count},(_,i)=>i+1).filter(i=>c.weaponTargets(battle,slot,'laser',i-1,0,order).some(t=>t.id===enemy));
+  assert.deepEqual(eligible,expected,slot+' targeting '+JSON.stringify(chosenOrders));
+  order.targets=Object.fromEntries(eligible.map(i=>['laser'+i,enemy]));
+  const outcome=c.apply(battle,slot==='host'?orders(order,{plan:'',fire:'none'}):orders({plan:'',fire:'none'},order));
+  assert.equal(outcome.lastVolley.shots.filter(x=>x.side===slot&&x.kind==='laser').length,expected.length);
+ }
+});
+
+test('mount damage updates live HUD icons and prevents the corresponding attacks',()=>{
  const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
- assert.ok(js.includes("lasers<1?'offline'"));
- assert.ok(js.includes("lasers<2?'offline'"));
- assert.ok(js.includes("lasers<3?'offline'"));
- assert.ok(js.includes("ship.dead?' destroyed'"));
+ for(const slot of ['host','guest']){
+  const enemy=slot==='host'?'guest':'host',max=slot==='host'?2:3;
+  for(let lost=0;lost<=max;lost++){
+   const battle=scenario();
+   battle.phase='targeting';
+   battle.movementOrders={host:{arc:0},guest:{portLaserArc:5,starboardLaserArc:1}};
+   const ship=battle.ships[slot];
+   Object.assign(ship,{q:8,r:6,d:0,laserLoss:lost});
+   Object.assign(battle.ships[enemy],{q:9,r:6,d:3});
+   const remaining=max-lost;
+   const tiles=renderArcTiles(battle,slot);
+   if(slot==='host')arcTile(tiles,'LASER ARC','FWD',remaining===0?'offline':lost?'damaged':'ok',remaining+'/2 MOUNTS ACTIVE');
+   else{
+    arcTile(tiles,'L1 ARC','PORT',remaining<1?'offline':'ok','FWD / PORT');
+    arcTile(tiles,'L2 ARC','STBD',remaining<2?'offline':'ok','FWD / STBD');
+    arcTile(tiles,'L3 ARC','AFT',remaining<3?'offline':'ok','FIXED REAR');
+   }
+   const order={plan:'',fire:'laser',...battle.movementOrders[slot]};
+   const outcome=c.apply(battle,slot==='host'?orders(order,{plan:'',fire:'none'}):orders({plan:'',fire:'none'},order));
+   // Forward contact is in the first two mounts' firing arcs, but never the fixed rear.
+   assert.equal(outcome.lastVolley.shots.filter(x=>x.side===slot&&x.kind==='laser').length,Math.min(remaining,2));
+   if(slot==='guest'){
+    // A directly rearward target can only be fired on by L3.
+    Object.assign(battle.ships[enemy],{q:7,r:6});
+    const rear=c.apply(battle,orders({plan:'',fire:'none'},order));
+    assert.equal(rear.lastVolley.shots.filter(x=>x.side===slot&&x.kind==='laser').length,remaining===3?1:0);
+   }
+   ship.dead=true;
+   assert.match(sandbox.hudCard(slot,ship,false),/class="hud-vessel destroyed"/);
+  }
+ }
  assert.ok(css.includes('#hudDuel .hud-vessel.destroyed .hud-tile'));
 });
 
