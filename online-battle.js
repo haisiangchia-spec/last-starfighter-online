@@ -155,9 +155,9 @@ function showBattleResult(){
  const finished=state.phase==='finished'||!!state.winner;
  panel.hidden=!finished;if(!finished)return;
  const winner=state.winner||'DRAW',draw=winner==='DRAW',won=winner===(teamSide(role)==='host'?'STAR LEAGUE':'KO-DAN');
- $('resultTitle').textContent=draw?'BATTLE ENDED IN A DRAW':won?'VICTORY · '+winner:'DEFEAT · '+winner+' WINS';
+ $('resultTitle').textContent=draw?'BATTLE ENDED IN A DRAW':won?'VICTORY · '+winner.replace('KO-DAN','DECK FIGHTER'):'DEFEAT · '+winner.replace('KO-DAN','DECK FIGHTER')+' WINS';
  $('resultTitle').style.color=draw?'#ffc65b':won?'#55f7ff':'#ff879b';
- $('resultDescription').textContent=draw?'Both sides have been defeated.':won?'Enemy forces defeated. You have won this skirmish.':'Your forces have been defeated. '+winner+' wins the skirmish.';
+ $('resultDescription').textContent=draw?'Both sides have been defeated.':won?'Enemy forces defeated. You have won this skirmish.':'Your forces have been defeated. '+winner.replace('KO-DAN','DECK FIGHTER')+' wins the skirmish.';
 }
 
 function distance(a,b){return(Math.abs(a.q-b.q)+Math.abs(a.r-b.r)+Math.abs((a.q+a.r)-(b.q+b.r)))/2}
