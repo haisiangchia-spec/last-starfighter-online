@@ -111,3 +111,15 @@ small{color:var(--muted)!important}
 }
 
 .right .combat-log-panel .log{height:285px;max-height:44vh;overflow:auto}
+
+/* Map utilities stay accessible but default closed, keeping movement near map. */
+.map-tools-accordion{border-bottom:1px solid var(--line);background:#0d1c2d}
+.map-tools-accordion>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;font:700 11px/1.4 var(--font-display);letter-spacing:.075em;color:var(--cyan);user-select:none}
+.map-tools-accordion>summary::-webkit-details-marker{display:none}
+.map-tools-accordion>summary:after{content:'⌄';font:700 19px/1 var(--font-body);color:var(--muted);transition:transform .2s}
+.map-tools-accordion[open]>summary:after{transform:rotate(180deg)}
+.map-tools-accordion>summary:focus-visible{outline:2px solid var(--cyan);outline-offset:-3px}
+.map-tools-accordion[open]>summary{border-bottom:1px solid var(--line)}
+.map-tools-accordion .legend{padding:11px 14px;gap:9px 16px}
+.map-tools-accordion .map-tools{padding:8px 12px 12px}
+.map-tools-accordion .map-tools button{flex:1 1 90px}
