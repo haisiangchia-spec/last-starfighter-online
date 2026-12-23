@@ -6,7 +6,7 @@ const escapeHtml=value=>String(value).replace(/[&<>\"']/g,ch=>({'&':'&amp;','<':
 const $=id=>document.getElementById(id),room=(new URLSearchParams(location.hash.slice(1))).get('room')?.toUpperCase();
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);if(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('emulator')){connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});connectFirestoreEmulator(db,'127.0.0.1',8080)}
 let rechargeQueued=false;let lastOrderError='';
-let computerAuth=null,computerDb=null,computerSlot=null,computerSubmission=null;let uid,role,state,roomOwner=false,pilotNames={},unsubscribe,locked=false,previousState=null,animation=null,swarmPlans={},selectedSwarm='SW-01',mapZoom=1,inspectedSide=null,showTacticalArcs=true;
+let computerPilots=[],computerSubmissions=new Set();let uid,role,state,roomOwner=false,pilotNames={},unsubscribe,locked=false,previousState=null,animation=null,swarmPlans={},selectedSwarm='SW-01',mapZoom=1,inspectedSide=null,showTacticalArcs=true;
 // Axial hex facings clockwise, matching the existing local game's directional convention.
 const dirs=[[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]];
 const moves=['hold','F','L','R'];const NQ=19,NR=13;
@@ -790,18 +790,23 @@ function animateTurn(before,after){
 // Host-operated CPU account: separate anonymous Firebase identity with its own
 // legal team slot and sealed combat orders. Humans still use the normal flow.
 async function initializeComputerPilot(roomData){
+ computerPilots=[];
  if(!roomOwner)return;
- const app=initializeApp(firebaseConfig,'starfighter-ai-pilot');
- computerAuth=getAuth(app);computerDb=getFirestore(app);
- if(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('emulator')){
-  connectAuthEmulator(computerAuth,'http://127.0.0.1:9099',{disableWarnings:true});
-  connectFirestoreEmulator(computerDb,'127.0.0.1',8080);
+ for(let i=0;i<2;i++){
+  try{
+   const app=initializeApp(firebaseConfig,i===0?'starfighter-ai-pilot':'starfighter-ai-pilot-2');
+   const auth=getAuth(app),db=getFirestore(app);
+   if(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('emulator')){
+    connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
+    connectFirestoreEmulator(db,'127.0.0.1',8080);
+   }
+   const credential=await signInAnonymously(auth);
+   const slot=battleSlots.find(x=>roomData[x==='host'?'hostUid':x==='guest'?'guestUid':x+'Uid']===credential.user.uid);
+   if(slot)computerPilots.push({slot,auth,db});
+  }catch(err){console.warn('Computer pilot '+(i+1)+' unavailable',err)}
  }
- try{
-  const credential=await signInAnonymously(computerAuth);
-  computerSlot=battleSlots.find(slot=>roomData[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid']===credential.user.uid)||null;
- }catch(err){console.warn('AI pilot unavailable',err);computerSlot=null}
 }
+
 function computerPlan(battle,slot){
  const ship=battle.ships[slot];
  if(!ship||ship.dead||ship.pilot>=6||ship.unconsciousPilot===1)return '';
@@ -859,25 +864,25 @@ function computerTargets(battle,slot){
  }
  return {fire:movement.fire||'laser+particle',targets};
 }
-async function submitComputerOrder(battle){
- if(!computerSlot||!computerAuth?.currentUser||!computerDb||!battle||battle.winner||!['orders','targeting'].includes(battle.phase)||battle.submitted?.[computerSlot])return;
- const key=[battle.matchId,battle.turn,battle.phase].join(':');
- if(computerSubmission===key)return;
- computerSubmission=key;
+async function submitComputerOrder(battle,pilot){
+ if(!pilot?.auth?.currentUser||!battle||battle.winner||!['orders','targeting'].includes(battle.phase)||battle.submitted?.[pilot.slot])return;
+ const key=[battle.matchId,battle.turn,battle.phase,pilot.slot].join(':');
+ if(computerSubmissions.has(key))return;
+ computerSubmissions.add(key);
  try{
-  const slot=computerSlot,uidComputer=computerAuth.currentUser.uid,stage=battle.phase;
-  const ref=doc(computerDb,'rooms',room,'combatOrders',battle.matchId+'_'+battle.turn+'_'+slot+(stage==='targeting'?'_target':''));
+  const slot=pilot.slot,uidComputer=pilot.auth.currentUser.uid,stage=battle.phase;
+  const ref=doc(pilot.db,'rooms',room,'combatOrders',battle.matchId+'_'+battle.turn+'_'+slot+(stage==='targeting'?'_target':''));
   const order=stage==='orders'?computerOrders(battle,slot):computerTargets(battle,slot);
-  const data=stage==='orders'?{owner:uidComputer,turn:battle.turn,...order}:{owner:uidComputer,turn:battle.turn,...order};
-  const batch=writeBatch(computerDb);
+  const data={owner:uidComputer,turn:battle.turn,...order};
+  const batch=writeBatch(pilot.db);
   batch.set(ref,data);
-  batch.update(doc(computerDb,'rooms',room,'combat','state'),{['submitted.'+slot]:true});
+  batch.update(doc(pilot.db,'rooms',room,'combat','state'),{['submitted.'+slot]:true});
   await batch.commit();
  }catch(err){console.warn('CPU submission failed',err);note('COMPUTER PILOT: '+(err?.message||String(err)))}
- finally{computerSubmission=null}
+ finally{computerSubmissions.delete(key)}
 }
 
-async function initialize(){if(!room||!/^[A-HJ-NP-Z2-9]{8}$/.test(room)){note('Missing room code. Create or join a room in the lobby first.');return}const rs=await getDoc(doc(db,'rooms',room));if(!rs.exists()){note('Room not found.');return}const r=rs.data();role=battleSlots.find(slot=>r[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid']===uid)||null;roomOwner=(r.ownerUid||r.hostUid)===uid;pilotNames=Object.fromEntries(battleSlots.map(slot=>[slot,r[slot+'Name']||slot.toUpperCase()]));if(!role){note('You are not a member of this room.');return}$('identity').textContent=`ROOM ${room} // ${pilotNames[role]} // ${teamSide(role)==='host'?'GUNSTAR':'DECK FIGHTER'}`;const participants=battleSlots.filter(slot=>r[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid']);const hosts=participants.filter(slot=>teamSide(slot)==='host').length,guests=participants.length-hosts;if(r.scenario==='swarm'||hosts!==guests||!hosts||!participants.every(slot=>r[slot+'Ready'])){note('Battle launch blocked: teams must be even and connected.');location.replace('./index.html#room='+room);return}if(roomOwner)await initializeComputerPilot(r);if(roomOwner)await runTransaction(db,async t=>{const snap=await t.get(battleRef());if(!snap.exists()||(['ended','finished'].includes(snap.data().phase)&&snap.data().seed!==r.seed)||(snap.data().turn===1&&snap.data().phase==='orders'&&!Object.values(snap.data().submitted||{}).some(Boolean)&&(!!snap.data().asteroids?.length!==!!r.asteroids||(!!r.asteroids&&JSON.stringify((snap.data().asteroids||[]).map(p=>{const [q,r]=rockCoords(p);return rockKey(q,r)}).sort())!==JSON.stringify(generateAsteroidField(Number.isInteger(r.seed)&&r.seed>=1?r.seed:1984).sort()))||snap.data().scenario!==(hosts===2?'doubles':'duel')||snap.data().seed!==(Number.isInteger(r.seed)&&r.seed>=1?r.seed:1984)))){const seed=Number.isInteger(r.seed)&&r.seed>=1&&r.seed<=4294967295?r.seed:1984;const fresh=hosts===2?initialDoubles(!!r.asteroids,seed):initial(!!r.asteroids,seed);fresh.asteroids=(fresh.asteroids||[]).map(p=>{const [q,r]=rockCoords(p);return rockKey(q,r)});t.set(battleRef(),{...fresh,matchId:crypto.randomUUID()})}});unsubscribe=onSnapshot(battleRef(),snap=>{if(!snap.exists()){note('Waiting for host to initialize skirmish...');const canvas=$('map'),ctx=canvas.getContext('2d');ctx.fillStyle='#091c27';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#ffc65b';ctx.font='bold 24px monospace';ctx.textAlign='center';ctx.fillText('WAITING FOR HOST TO INITIALIZE BATTLE',canvas.width/2,canvas.height/2);ctx.textAlign='left';return}const incoming=snap.data();if(incoming.phase==='ended'){location.replace('./index.html#room='+room);return}const old=state;state=incoming;if(!old||incoming.turn!==old.turn||incoming.scenario!==old.scenario){lastOrderError='';swarmPlans={};selectedSwarm='SW-01';rechargeQueued=false;$('plan').value='';targetDraftKey=''}if(old&&(incoming.phase!==old.phase||incoming.turn!==old.turn))resolutionError='';if(old&&incoming.phase==='targeting'&&old.phase==='orders'){lastOrderError='';render();animateTurn(old,incoming)}else if(old&&incoming.turn>old.turn){$('plan').value='';rechargeQueued=false;render();animateTurn(old,incoming)}else render();if(roomOwner&&computerSlot)void submitComputerOrder(incoming)},e=>note(`SYNC ERROR: ${e.message}`))}
+async function initialize(){if(!room||!/^[A-HJ-NP-Z2-9]{8}$/.test(room)){note('Missing room code. Create or join a room in the lobby first.');return}const rs=await getDoc(doc(db,'rooms',room));if(!rs.exists()){note('Room not found.');return}const r=rs.data();role=battleSlots.find(slot=>r[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid']===uid)||null;roomOwner=(r.ownerUid||r.hostUid)===uid;pilotNames=Object.fromEntries(battleSlots.map(slot=>[slot,r[slot+'Name']||slot.toUpperCase()]));if(!role){note('You are not a member of this room.');return}$('identity').textContent=`ROOM ${room} // ${pilotNames[role]} // ${teamSide(role)==='host'?'GUNSTAR':'DECK FIGHTER'}`;const participants=battleSlots.filter(slot=>r[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid']);const hosts=participants.filter(slot=>teamSide(slot)==='host').length,guests=participants.length-hosts;if(r.scenario==='swarm'||hosts!==guests||!hosts||!participants.every(slot=>r[slot+'Ready'])){note('Battle launch blocked: teams must be even and connected.');location.replace('./index.html#room='+room);return}if(roomOwner)await initializeComputerPilot(r);if(roomOwner)await runTransaction(db,async t=>{const snap=await t.get(battleRef());if(!snap.exists()||(['ended','finished'].includes(snap.data().phase)&&snap.data().seed!==r.seed)||(snap.data().turn===1&&snap.data().phase==='orders'&&!Object.values(snap.data().submitted||{}).some(Boolean)&&(!!snap.data().asteroids?.length!==!!r.asteroids||(!!r.asteroids&&JSON.stringify((snap.data().asteroids||[]).map(p=>{const [q,r]=rockCoords(p);return rockKey(q,r)}).sort())!==JSON.stringify(generateAsteroidField(Number.isInteger(r.seed)&&r.seed>=1?r.seed:1984).sort()))||snap.data().scenario!==(hosts===2?'doubles':'duel')||snap.data().seed!==(Number.isInteger(r.seed)&&r.seed>=1?r.seed:1984)))){const seed=Number.isInteger(r.seed)&&r.seed>=1&&r.seed<=4294967295?r.seed:1984;const fresh=hosts===2?initialDoubles(!!r.asteroids,seed):initial(!!r.asteroids,seed);fresh.asteroids=(fresh.asteroids||[]).map(p=>{const [q,r]=rockCoords(p);return rockKey(q,r)});t.set(battleRef(),{...fresh,matchId:crypto.randomUUID()})}});unsubscribe=onSnapshot(battleRef(),snap=>{if(!snap.exists()){note('Waiting for host to initialize skirmish...');const canvas=$('map'),ctx=canvas.getContext('2d');ctx.fillStyle='#091c27';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#ffc65b';ctx.font='bold 24px monospace';ctx.textAlign='center';ctx.fillText('WAITING FOR HOST TO INITIALIZE BATTLE',canvas.width/2,canvas.height/2);ctx.textAlign='left';return}const incoming=snap.data();if(incoming.phase==='ended'){location.replace('./index.html#room='+room);return}const old=state;state=incoming;if(!old||incoming.turn!==old.turn||incoming.scenario!==old.scenario){lastOrderError='';swarmPlans={};selectedSwarm='SW-01';rechargeQueued=false;$('plan').value='';targetDraftKey=''}if(old&&(incoming.phase!==old.phase||incoming.turn!==old.turn))resolutionError='';if(old&&incoming.phase==='targeting'&&old.phase==='orders'){lastOrderError='';render();animateTurn(old,incoming)}else if(old&&incoming.turn>old.turn){$('plan').value='';rechargeQueued=false;render();animateTurn(old,incoming)}else render();if(roomOwner)for(const pilot of computerPilots)void submitComputerOrder(incoming,pilot)},e=>note(`SYNC ERROR: ${e.message}`))}
 let lastTurn=0,autoAttemptTurn='',targetDraft={},targetDraftKey='',resolutionError='';
 function movementWarnings(ship){
  const messages=[];
