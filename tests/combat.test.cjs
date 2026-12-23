@@ -1249,7 +1249,7 @@ test('Every new multiplayer match generates a fresh room seed before battle init
  assert.match(lobby,/launchExpectedSeed=seed/);
  assert.match(lobby,/updateDoc\(doc\(db,'rooms',room\),\{seed,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false\}\)/);
  assert.match(lobby,/ready&&launchExpectedSeed!==null&&currentSeed\(r\)===launchExpectedSeed/);
- assert.match(source,/\['ended','finished'\]\.includes\(snap\.data\(\)\.phase\)/);
+ assert.match(source,/\['ended','finished'\]\.includes\(snap\.data\(\)\.phase\)&&snap\.data\(\)\.seed!==r\.seed/);
  assert.match(source,/const seed=Number\.isInteger\(r\.seed\)/);
  assert.match(source,/matchId:crypto\.randomUUID\(\)/);
 });
