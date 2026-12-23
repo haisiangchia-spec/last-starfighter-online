@@ -1462,7 +1462,7 @@ test('movement limits show remaining steps and turns and vector buttons never op
 test('Fire Control is a separate accordion with no Death Blossom or extra button instructions',()=>{
  const page=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
  const battle=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
- const flight=page.indexOf('id="flightCommandPanel"'),fire=page.indexOf('id="fireControlSection"'),systems=page.indexOf('id="detailedSystemsSection"');
+ const flight=page.indexOf('id="flightCommandPanel"'),fire=page.indexOf('id="fireControlSection"'),systems=page.indexOf('id="shipStatusSection"');
  assert.ok(flight>=0&&fire>flight&&systems>fire);
  assert.ok(page.includes('<summary class="bar panel-accordion-header">⌖ FIRE CONTROL</summary>'));
  const firePart=page.slice(fire,systems);
@@ -1543,8 +1543,8 @@ test('complete tactical diagnostics live on own and enemy ship cards, without De
  for(const id of ['flightDetail','weaponDetail','crewDetail','telemetryDetails','targetPenalty'])assert.ok(!html.includes('id="'+id+'"'));
  assert.ok(js.includes("hudCard(role,self,false)"));
  assert.ok(js.includes('hudCard(chosen,state.ships[chosen],!friendly,friendly)'));
- assert.ok(js.includes("hudSystemDetails(slot,ship)"));
- assert.ok(js.includes("'CHANNELS','POWERED GROUPS'"));
+ assert.ok(js.includes("hudGroup('WEAPONS / FIRE ARCS',weapons)"));
+ assert.ok(js.includes("'CHANNELS',lostChannels?lostChannels+' LOST':'POWERED GROUPS'"));
  assert.ok(!js.includes("$('flightDetail')"));
  assert.ok(html.includes('hud-redesign.css?v=13'));
 });
@@ -1573,4 +1573,11 @@ test('all system damage is shown in red icon states with visible mechanical cons
  assert.ok(!js.includes('hud-card-details'));
  assert.ok(css.includes('#hudDuel .hud-tile.damaged,#hudDuel .hud-tile.offline'));
  assert.ok(css.includes('#ed5361'));
+});
+
+test('individual gunstar and deck fighter laser arcs are visible and update with selectable arc controls',()=>{
+ const js=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ for(const fragment of ["'L1+L2 ARC'","'L1 ARC'","'L2 ARC'","'L3 ARC'","'FIXED REAR'","'FWD / PORT'","'FWD / STBD'"])assert.ok(js.includes(fragment),'Missing arc '+fragment);
+ assert.ok(js.includes("for(const id of ['arc','portLaserArc','starboardLaserArc'])"));
+ assert.ok(js.includes('updateHudVessels()'));
 });
