@@ -5,6 +5,9 @@ import { firebaseConfig } from './firebase-config.js';
 const $=id=>document.getElementById(id);
 let auth,db,uid=null,room=null,role=null,unsubscribe=null,current=null;
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const roomCodePattern=/^[A-HJ-NP-Z2-9]{8}$/;
+const inviteUrl=code=>{const url=new URL('./index.html',location.href);url.search='';url.hash='room='+code;return url.toString()};
+let pendingInvite=null;
 function randomSeed(){const seed=new Uint32Array(1);crypto.getRandomValues(seed);return seed[0]||1}
 function coinFlip(){const b=new Uint32Array(1);crypto.getRandomValues(b);return (b[0]&1)===0}
 function pilotName(){const value=$('pilotName').value.trim().replace(/\s+/g,' ');if(!value||value.length>24)throw Error('Enter your pilot name (1–24 characters) before creating or joining a room.');return value}
@@ -38,6 +41,7 @@ function show(r){
  $('scenarioStatus').textContent=('GUNSTAR DUEL')+(r.asteroids?' · ASTEROIDS':' · CLEAR SPACE');
  $('launch').disabled=!ready;$('launch').textContent=ready?'LAUNCH ONLINE BATTLE · READY':'LAUNCH LOCKED · '+(equal?'WAITING FOR READY':'UNEVEN TEAMS');$('launch').title=ready?'All pilots ready to launch':blockers.join(' · ');$('launchHint').textContent=ready?'✓ ALL PILOTS READY · 1v1 OR 2v2 MISSION CAN START':'LAUNCH REQUIREMENTS: '+blockers.join(' · ');$('launchHint').className=ready?'ok':'wait';
  $('roomPanel').hidden=false;$('roomCode').textContent=room;
+ $('inviteUrl').value=inviteUrl(room);
  $('side').textContent=slotName(r,role)+' · '+sideOf(role)+' · '+(role.endsWith('2')?'PILOT 2':'PILOT 1')+(isRoomOwner(r)?' · ROOM CREATOR':'');
  $('hostState').textContent=host.map(slot=>(slot==='host'?'P1':'P2')+' '+slotName(r,slot)+': '+(slotReady(r,slot)?'READY':'WAITING')).join(' · ')||'AWAITING PILOT';
  $('guestState').textContent=guest.map(slot=>(slot==='guest'?'P1':'P2')+' '+slotName(r,slot)+': '+(slotReady(r,slot)?'READY':'WAITING')).join(' · ')||'AWAITING PILOT';
@@ -65,13 +69,13 @@ async function createRoom(){if(!uid)return;
  }catch(e){error(e)}finally{$('create').disabled=false}
 }
 async function joinRoom(code){if(!uid)return;code=code.toUpperCase().trim();
- if(!/^[A-HJ-NP-Z2-9]{8}$/.test(code)){notice('Enter a valid 8-character room code.');return}
+ if(!roomCodePattern.test(code)){notice('Enter a valid 8-character room code.');return}
  try{
   const ref=doc(db,'rooms',code),snap=await getDoc(ref);
   if(!snap.exists()){notice('Room not found.');return}
   const r=snap.data();
   if(slots.some(slot=>slotUid(r,slot)===uid)){subscribe(code);history.replaceState(null,'','#room='+code);return}
-  let name;try{name=pilotName()}catch(e){notice(e.message);return}
+  let name;try{name=pilotName()}catch(e){pendingInvite=code;$('codeInput').value=code;$('joinHint').textContent='Invitation ready — enter a callsign above, then press JOIN ROOM.';notice('Invite '+code+' loaded. Enter your callsign, then select JOIN ROOM.');$('pilotName').focus();return}
   await runTransaction(db,async tx=>{
    const current=await tx.get(ref);if(!current.exists())throw Error('Room not found');
    const data=current.data();
@@ -82,7 +86,7 @@ async function joinRoom(code){if(!uid)return;code=code.toUpperCase().trim();
    tx.update(ref,{[field]:uid,[available+'Name']:name});
   });
   localStorage.setItem('starfighterPilotName',name);
-  subscribe(code);history.replaceState(null,'','#room='+code);
+  pendingInvite=null;subscribe(code);history.replaceState(null,'','#room='+code);
  }catch(e){error(e)}
 }
 const currentSeed=r=>Number.isInteger(r?.seed)&&r.seed>=1&&r.seed<=4294967295?r.seed:1984;
@@ -104,11 +108,13 @@ $('battleSeed').addEventListener('change',saveScenario);
 $('randomSeed').addEventListener('click',()=>{$('battleSeed').value=String(randomSeed());saveScenario()});
 $('pilotName').value=localStorage.getItem('starfighterPilotName')||'';
 $('create').onclick=createRoom;$('join').onclick=()=>joinRoom($('codeInput').value);
+$('pilotName').addEventListener('keydown',e=>{if(e.key==='Enter'&&pendingInvite){e.preventDefault();joinRoom(pendingInvite)}});
+$('codeInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();joinRoom($('codeInput').value)}});
 $('launch').onclick=()=>{if(!current||!balanced(current)){notice('Launch blocked: '+(current?launchBlockers(current).join(' · '):'ROOM NOT LOADED'));return}location.href='./online-battle.html#room='+room};
 $('ready').onclick=async()=>{if(!room||!role||!current)return;try{
  const field=role+'Ready';
  await updateDoc(doc(db,'rooms',room),{[field]:!slotReady(current,role)});
 }catch(e){error(e)}};
-$('copy').onclick=async()=>{const url=new URL(location.href);url.hash='room='+room;try{await navigator.clipboard.writeText(url.toString());notice('Invitation link copied.')}catch{notice('Share this URL: '+url.toString())}};
+$('copy').onclick=async()=>{if(!room)return;const url=inviteUrl(room);$('inviteUrl').value=url;try{await navigator.clipboard.writeText(url);notice('Invitation link copied — paste it into WhatsApp or email.')}catch{ $('inviteUrl').focus();$('inviteUrl').select();try{document.execCommand('copy');notice('Invitation link selected/copied. Paste into WhatsApp or email.')}catch{notice('Select the invitation URL and copy it to share.')} }};
 $('leave').onclick=()=>{unsubscribe?.();unsubscribe=null;room=null;role=null;current=null;$('roomPanel').hidden=true;history.replaceState(null,'',location.pathname);notice('Left room view. Your room membership remains reserved so you can reconnect using the same browser.')} ;
-if(!firebaseConfig.apiKey||firebaseConfig.apiKey==='REPLACE_ME'||firebaseConfig.projectId==='REPLACE_ME'){$('authStatus').textContent='Firebase configuration required';$('setupHint').hidden=false;notice('Follow SETUP.md to configure the Firebase project.')}else{try{const app=initializeApp(firebaseConfig);auth=getAuth(app);db=getFirestore(app);if(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('emulator')){connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});connectFirestoreEmulator(db,'127.0.0.1',8080)}onAuthStateChanged(auth,async user=>{if(!user){try{await signInAnonymously(auth)}catch(e){error(e)}return}uid=user.uid;$('authStatus').textContent='CONNECTED · ANONYMOUS PILOT';$('create').disabled=false;$('join').disabled=false;const match=location.hash.match(/room=([A-HJ-NP-Z2-9]{8})/i);if(match){$('codeInput').value=match[1].toUpperCase();if(!room)await joinRoom(match[1])}});}catch(e){error(e)}}
+if(!firebaseConfig.apiKey||firebaseConfig.apiKey==='REPLACE_ME'||firebaseConfig.projectId==='REPLACE_ME'){$('authStatus').textContent='Firebase configuration required';$('setupHint').hidden=false;notice('Follow SETUP.md to configure the Firebase project.')}else{try{const app=initializeApp(firebaseConfig);auth=getAuth(app);db=getFirestore(app);if(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('emulator')){connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});connectFirestoreEmulator(db,'127.0.0.1',8080)}onAuthStateChanged(auth,async user=>{if(!user){try{await signInAnonymously(auth)}catch(e){error(e)}return}uid=user.uid;$('authStatus').textContent='CONNECTED · ANONYMOUS PILOT';$('create').disabled=false;$('join').disabled=false;const match=location.hash.match(/(?:^#|[&#])room=([A-HJ-NP-Z2-9]{8})(?:$|&)/i);if(match){const code=match[1].toUpperCase();$('codeInput').value=code;pendingInvite=code;$('joinHint').textContent='Invitation received · '+code+' · join with your callsign.';if(!room)await joinRoom(code)}});}catch(e){error(e)}}
