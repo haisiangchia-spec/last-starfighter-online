@@ -1472,3 +1472,18 @@ test('Fire Control is a separate accordion with no Death Blossom or extra button
  assert.ok(battle.includes("$('fireControlSection').open=false"));
  assert.equal(page.split('id="fireControlSection"').length-1,1);
 });
+
+test('opponent sealed-order status is visible in amber next to tactical turn and phase',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ const js=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
+ assert.ok(html.includes('class="quick-phase-row"'));
+ assert.ok(html.includes('id="quickTurn"'));
+ assert.ok(html.includes('id="quickOpponent"'));
+ assert.ok(js.includes("const opponents=activeSlots(state).filter(slot=>teamSide(slot)!==teamSide(role));"));
+ assert.ok(js.includes("opponents.length===1?(sealed?'LOCKED':'PLANNING')"));
+ assert.ok(css.includes('#quickOpponent{color:var(--amber)!important'));
+ assert.ok(!html.includes('id="troubleshoot"'));
+ assert.ok(!html.includes('id="resolve"'));
+ assert.ok(!js.includes("$('resolve')"));
+});
