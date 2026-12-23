@@ -224,3 +224,16 @@ small{color:var(--muted)!important}
 #mapToolsDetails.map-tools-accordion[open]>summary.map-tools-trigger{border:0!important}
 #mapToolsDetails.map-tools-accordion>.map-tools-content{padding-top:3px}
 @media(max-width:650px){#mapToolsDetails.map-tools-accordion>summary.map-tools-trigger{font-size:12px!important}}
+
+/* Consolidated own/enemy ship details with compact, damage-focused disclosure. */
+.hud-card-details{margin-top:12px;border-top:1px solid var(--line);padding-top:7px}
+.hud-card-details>summary{color:var(--cyan);font:700 11px/1.5 var(--font-body);cursor:pointer;padding:6px 2px}
+.hud-card-details>summary:focus-visible{outline:2px solid var(--cyan);border-radius:4px}
+.hud-detail-list{display:grid;gap:4px;margin-top:6px}
+.hud-detail-line{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:5px 7px;border-radius:5px;background:#112638;font:600 10px/1.45 var(--font-body)}
+.hud-detail-line span{color:var(--muted)}
+.hud-detail-line strong{font:600 10px/1.45 var(--font-mono);text-align:right;color:var(--text);overflow-wrap:anywhere}
+.hud-detail-line.damaged{border-left:3px solid var(--amber);background:#39291e}
+.hud-detail-line.damaged span,.hud-detail-line.damaged strong{color:#ffd09a}
+.hud-vessel.enemy .hud-detail-line{background:#30252e}
+.hud-vessel.enemy .hud-detail-line.damaged{background:#432b26}
