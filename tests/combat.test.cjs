@@ -1542,9 +1542,21 @@ test('complete tactical diagnostics live on own and enemy ship cards, without De
  assert.ok(!html.includes('id="detailedSystemsSection"'));
  for(const id of ['flightDetail','weaponDetail','crewDetail','telemetryDetails','targetPenalty'])assert.ok(!html.includes('id="'+id+'"'));
  assert.ok(js.includes("hudCard(role,self,false)"));
- assert.ok(js.includes("hudCard(enemySlot,state.ships[enemySlot],true)"));
+ assert.ok(js.includes('hudCard(chosen,state.ships[chosen],!friendly,friendly)'));
  assert.ok(js.includes("hudSystemDetails(slot,ship)"));
  assert.ok(js.includes("['FIRE CHANNELS',channels+'/3'"));
  assert.ok(!js.includes("$('flightDetail')"));
  assert.ok(html.includes('hud-redesign.css?v=13'));
+});
+
+test('selected ship inspector supports friend and enemy alongside permanent own ship',()=>{
+ const js=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
+ assert.ok(js.includes('const choices=activeSlots(state).filter(slot=>slot!==role&&state.ships[slot]);'));
+ assert.ok(js.includes('choices.includes(inspectedSide)?inspectedSide:'));
+ assert.ok(js.includes('id="hudShipSelect"'));
+ assert.ok(js.includes("friendly?'ALLY · ':'ENEMY · '"));
+ assert.ok(js.includes('hudCard(chosen,state.ships[chosen],!friendly,friendly)'));
+ assert.ok(js.includes("selector.onchange=()=>{inspectedSide=selector.value;updateHudVessels()}"));
+ assert.ok(css.includes('.hud-vessel.friendly'));
 });
