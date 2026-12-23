@@ -3,12 +3,12 @@ import { getAuth, signInAnonymously, onAuthStateChanged, connectAuthEmulator } f
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 const $=id=>document.getElementById(id);
-let auth,db,uid=null,room=null,role=null,unsubscribe=null,current=null,launchPreparing=false,launchExpectedSeed=null;
+let auth,db,uid=null,room=null,role=null,unsubscribe=null,current=null,launchPreparing=false,launchExpectedSeed=null,launchWatchdog=null;
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const roomCodePattern=/^[A-HJ-NP-Z2-9]{8}$/;
 const inviteUrl=code=>{const url=new URL('./index.html',location.href);url.search='';url.hash='room='+code;return url.toString()};
 let pendingInvite=null;
-let computerSessions=new Map(),addingComputer=false,computerReadyInFlight=false;
+let computerSessions=new Map(),addingComputer=false,computerReadyTask=null,latestComputerSnapshot=null;
 const computerNames=['VECTOR','NOVA','ORION','PHANTOM','ECHO','NEBULA','COMET','RAPTOR','SPECTRE','QUASAR','BLAZE','TALON'];
 const generateComputerCallsign=()=>computerNames[crypto.getRandomValues(new Uint32Array(1))[0]%computerNames.length]+'-'+String(crypto.getRandomValues(new Uint32Array(1))[0]%100).padStart(2,'0')+' · CPU';
 async function computerSession(index=0){
@@ -20,9 +20,14 @@ async function computerSession(index=0){
    connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
    connectFirestoreEmulator(db,'127.0.0.1',8080);
   }
-  session={auth,db};computerSessions.set(index,session);
+  session={auth,db,signInTask:null};computerSessions.set(index,session);
  }
- const credential=await signInAnonymously(session.auth);
+ // Wait for persisted credentials first. Repeated snapshots must never create
+ // competing anonymous sign-ins, or the bot slot can become orphaned.
+ if(typeof session.auth.authStateReady==='function')await session.auth.authStateReady();
+ if(session.auth.currentUser)return {...session,uid:session.auth.currentUser.uid};
+ if(!session.signInTask)session.signInTask=signInAnonymously(session.auth).finally(()=>{session.signInTask=null});
+ const credential=await session.signInTask;
  return {...session,uid:credential.user.uid};
 }
 
@@ -91,20 +96,38 @@ function show(r){
  $('computerOption').hidden=!canAddComputer;
  $('addComputer').disabled=addingComputer;
  $('sessionState').textContent=launchPreparing?'PREPARING NEW BATTLE · RANDOMIZING FIELD':ready?'LAUNCH AVAILABLE · '+host.length+'v'+guest.length:blockers.join(' · ');
- if(launchPreparing){$('launch').disabled=true;$('launch').textContent='PREPARING NEW BATTLE';
-  if(ready&&launchExpectedSeed!==null&&currentSeed(r)===launchExpectedSeed){launchPreparing=false;launchExpectedSeed=null;location.href='./online-battle.html#room='+room;return}
- }
+ if(launchPreparing){$('launch').disabled=true;$('launch').textContent='CONNECTING COMBAT PILOTS';}
 }
-async function ensureComputerReady(code,data){
- if(!isRoomOwner(data)||computerReadyInFlight)return;
- computerReadyInFlight=true;
- try{
-  for(let i=0;i<2;i++){
-   const bot=await computerSession(i),slot=slots.find(x=>slotUid(data,x)===bot.uid);
-   if(slot&&!slotReady(data,slot))await updateDoc(doc(bot.db,'rooms',code),{[slot+'Ready']:true});
+function computerSlots(data){
+ return slots.filter(slot=>slotUid(data,slot)&&String(slotName(data,slot)).endsWith(' · CPU'));
+}
+function ensureComputerReady(code,data){
+ if(!isRoomOwner(data)||computerSlots(data).length===0)return Promise.resolve();
+ // Coalesce changes received while a bot's Firebase sign-in or Firestore
+ // update is in flight. Dropping those snapshots previously left launch stuck.
+ latestComputerSnapshot={code,data};
+ if(computerReadyTask)return computerReadyTask;
+ computerReadyTask=(async()=>{
+  while(latestComputerSnapshot){
+   const snapshot=latestComputerSnapshot;latestComputerSnapshot=null;
+   for(let i=0;i<2;i++){
+    const bot=await computerSession(i);
+    const slot=computerSlots(snapshot.data).find(x=>slotUid(snapshot.data,x)===bot.uid);
+    if(slot&&!slotReady(snapshot.data,slot)){
+     await updateDoc(doc(bot.db,'rooms',snapshot.code),{[slot+'Ready']:true});
+    }
+   }
   }
- }catch(e){console.warn('Computer readiness check:',e)}finally{computerReadyInFlight=false}
+ })().catch(e=>{
+  console.error('Computer synchronization failed',e);
+  notice('Computer pilot connection failed: '+(e?.message||String(e))+' · Retry Launch.');
+ }).finally(()=>{
+  computerReadyTask=null;
+  if(latestComputerSnapshot){const pending=latestComputerSnapshot;void ensureComputerReady(pending.code,pending.data)}
+ });
+ return computerReadyTask;
 }
+
 async function addComputer(){
  if(!room||!current||!isRoomOwner(current)||addingComputer)return;
  const h=team(current,'host').length,g=team(current,'guest').length;
@@ -134,7 +157,17 @@ function subscribe(code){unsubscribe?.();room=code;unsubscribe=onSnapshot(doc(db
  if(!snap.exists()){notice('Room no longer exists.');return}
  const data=snap.data();role=slots.find(slot=>slotUid(data,slot)===uid);
  if(!role){notice('You are not a member of this room.');return}
- show(data);notice('Connected to room '+room+'. Lobby updates are live.');
+ show(data);
+ // Use only server-confirmed room state to enter battle. Local optimistic
+ // snapshots can show all Ready flags before Firebase accepts the writes.
+ const confirmed=!snap.metadata?.hasPendingWrites&&!snap.metadata?.fromCache;
+ if(launchPreparing&&confirmed&&balanced(data)&&launchExpectedSeed!==null&&currentSeed(data)===launchExpectedSeed){
+  launchPreparing=false;launchExpectedSeed=null;
+  if(launchWatchdog!==null){clearTimeout(launchWatchdog);launchWatchdog=null}
+  location.href='./online-battle.html#room='+room;
+  return;
+ }
+ if(!launchPreparing)notice('Connected to room '+room+'. Lobby updates are live.');
  // The room owner also keeps the AI account eligible for launch after seed changes.
  ensureComputerReady(code,data);
  // Existing Firestore rules require ready flags; satisfy them invisibly on behalf
@@ -213,10 +246,16 @@ $('launch').onclick=async()=>{
   const seed=freshBattleSeed(currentSeed(current));
   launchExpectedSeed=seed;
   await updateDoc(doc(db,'rooms',room),{seed,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false});
-  notice('NEW BATTLE SEED '+seed+' · synchronizing all pilots.');
+  notice('NEW BATTLE SEED '+seed+' · connecting all pilots.');
+  launchWatchdog=setTimeout(()=>{
+   if(!launchPreparing)return;
+   launchPreparing=false;launchExpectedSeed=null;launchWatchdog=null;
+   notice('Battle could not launch: a pilot did not connect. Check the CPU roster and retry Launch.');
+   if(current)show(current);
+  },15000);
   // Live roster listener navigates only once all joined pilots have auto-armed.
- }catch(e){launchPreparing=false;launchExpectedSeed=null;error(e);if(current)show(current)}
+  }catch(e){launchPreparing=false;launchExpectedSeed=null;if(launchWatchdog!==null){clearTimeout(launchWatchdog);launchWatchdog=null}error(e);if(current)show(current)}
 };
 $('copy').onclick=async()=>{if(!room)return;const url=inviteUrl(room);$('inviteUrl').value=url;try{await navigator.clipboard.writeText(url);notice('Invitation link copied — paste it into WhatsApp or email.')}catch{ $('inviteUrl').focus();$('inviteUrl').select();try{document.execCommand('copy');notice('Invitation link selected/copied. Paste into WhatsApp or email.')}catch{notice('Select the invitation URL and copy it to share.')} }};
-$('leave').onclick=()=>{unsubscribe?.();unsubscribe=null;launchPreparing=false;launchExpectedSeed=null;room=null;role=null;current=null;$('roomPanel').hidden=true;showJoinedPanels(false);history.replaceState(null,'',location.pathname);notice('Left room view. Your room membership remains reserved so you can reconnect using the same browser.')} ;
+$('leave').onclick=()=>{unsubscribe?.();unsubscribe=null;if(launchWatchdog!==null){clearTimeout(launchWatchdog);launchWatchdog=null}launchPreparing=false;launchExpectedSeed=null;room=null;role=null;current=null;$('roomPanel').hidden=true;showJoinedPanels(false);history.replaceState(null,'',location.pathname);notice('Left room view. Your room membership remains reserved so you can reconnect using the same browser.')} ;
 if(!firebaseConfig.apiKey||firebaseConfig.apiKey==='REPLACE_ME'||firebaseConfig.projectId==='REPLACE_ME'){$('authStatus').textContent='Firebase configuration required';$('setupHint').hidden=false;notice('Follow SETUP.md to configure the Firebase project.')}else{try{const app=initializeApp(firebaseConfig);auth=getAuth(app);db=getFirestore(app);if(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('emulator')){connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});connectFirestoreEmulator(db,'127.0.0.1',8080)}onAuthStateChanged(auth,async user=>{if(!user){try{await signInAnonymously(auth)}catch(e){error(e)}return}uid=user.uid;$('authStatus').textContent='CONNECTED · ANONYMOUS PILOT';$('create').disabled=false;$('join').disabled=false;const match=location.hash.match(/(?:^#|[&#])room=([A-HJ-NP-Z2-9]{8})(?:$|&)/i);if(match){const code=match[1].toUpperCase();$('codeInput').value=code;pendingInvite=code;$('joinHint').textContent='Invitation received · '+code+' · join with your callsign.';if(!room)await joinRoom(code)}});}catch(e){error(e)}}
