@@ -1249,7 +1249,7 @@ test('Every new multiplayer match generates a fresh room seed before battle init
  assert.match(lobby,/while\(next===previous\)/);
  assert.match(lobby,/launchExpectedSeed=seed/);
  assert.match(lobby,/updateDoc\(doc\(db,'rooms',room\),\{seed,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false\}\)/);
- assert.match(lobby,/ready&&launchExpectedSeed!==null&&currentSeed\(r\)===launchExpectedSeed/);
+ assert.match(lobby,/launchPreparing&&confirmed&&balanced\(data\)&&launchExpectedSeed!==null&&currentSeed\(data\)===launchExpectedSeed/);
  assert.match(source,/\['ended','finished'\]\.includes\(snap\.data\(\)\.phase\)&&snap\.data\(\)\.seed!==r\.seed/);
  assert.match(source,/const seed=Number\.isInteger\(r\.seed\)/);
  assert.match(source,/matchId:crypto\.randomUUID\(\)/);
@@ -1344,7 +1344,7 @@ test('pilot selects Gunstar or Deck Fighter before creating or joining room',()=
  assert.match(lobby,/if\(!available\)throw Error/);
  assert.match(lobby,/const available=availableSlot\(data,side\)/);
  assert.match(lobby,/tx\.update\(ref,\{\[field\]:uid,\[available\+'Name'\]:name\}\)/);
- assert.match(lobby,/\$\('chooseGunstar'\)\.disabled=count>=2/);
+ assert.match(lobby,/\$\(button\)\.disabled=count>=2/);
  assert.match(lobby,/\$\(button\)\.hidden=count>=2/);
  assert.match(lobby,/\$\('shipChoiceDialog'\)\.showModal\(\)/);
  assert.match(lobby,/\$\('shipChoiceDialog'\)\.addEventListener\('cancel'/);
