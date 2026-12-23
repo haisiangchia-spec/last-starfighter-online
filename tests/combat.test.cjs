@@ -132,10 +132,10 @@ test('damage rolls remain independent for multiple hits on same ship',()=>{
  }
 });
 
-test('finished matches are not silently reset on refresh',()=>{
+test('finished matches are not silently reset without a new shared seed',()=>{
  const init=source.slice(source.indexOf('async function initialize()'),source.indexOf('let lastTurn='));
- assert.match(init,/snap\.data\(\)\.phase==='ended'/);
- assert.doesNotMatch(init,/\['ended','finished'\]/);
+ assert.match(init,/\['ended','finished'\]\.includes\(snap\.data\(\)\.phase\)&&snap\.data\(\)\.seed!==r\.seed/);
+ assert.match(init,/if\(incoming\.phase==='ended'\)/);
 });
 test('guest redirects to lobby on host-ended snapshot regardless of cached ready flags',()=>{
  const init=source.slice(source.indexOf('async function initialize()'),source.indexOf('let lastTurn='));
@@ -1318,4 +1318,17 @@ test('computer pilot submits independently authorized movement and targeting doc
  assert.match(writes[0].path,/combatOrders\/test-battle-uid_1_guest_target$/);
  assert.ok(writes[0].data.targets&&typeof writes[0].data.targets==='object');
  assert.deepEqual(writes[1].data,{'submitted.guest':true});
+});
+
+test('AI launch waits for confirmed server readiness and never signs in twice concurrently',()=>{
+ const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
+ const battle=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ assert.match(lobby,/authStateReady/);
+ assert.match(lobby,/session\.signInTask/);
+ assert.match(lobby,/latestComputerSnapshot/);
+ assert.match(lobby,/while\(latestComputerSnapshot\)/);
+ assert.match(lobby,/!snap\.metadata\?\.hasPendingWrites/);
+ assert.match(lobby,/!snap\.metadata\?\.fromCache/);
+ assert.match(lobby,/launchWatchdog=setTimeout/);
+ assert.match(battle,/auth\.currentUser\|\|\(await signInAnonymously\(auth\)\)\.user/);
 });
