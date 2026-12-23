@@ -1345,6 +1345,7 @@ test('pilot selects Gunstar or Deck Fighter before creating or joining room',()=
  assert.match(lobby,/const available=availableSlot\(data,side\)/);
  assert.match(lobby,/tx\.update\(ref,\{\[field\]:uid,\[available\+'Name'\]:name\}\)/);
  assert.match(lobby,/\$\('chooseGunstar'\)\.disabled=count>=2/);
+ assert.match(lobby,/\$\(button\)\.hidden=count>=2/);
  assert.match(lobby,/\$\('shipChoiceDialog'\)\.showModal\(\)/);
  assert.match(lobby,/\$\('shipChoiceDialog'\)\.addEventListener\('cancel'/);
  assert.doesNotMatch(lobby,/const preferred=h<g/);
