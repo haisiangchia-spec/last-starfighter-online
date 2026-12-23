@@ -830,9 +830,17 @@ function computerPlan(battle,slot){
  return best;
 }
 function computerOrders(battle,slot){
- const ship=battle.ships[slot];
- const lowPower=(ship.power??20)<=4,plan=lowPower?'':computerPlan(battle,slot);
- return {plan,fire:lowPower?'guard':'laser+particle',arc:0,portLaserArc:0,starboardLaserArc:0,fleetPlans:{},target:''};
+ const ship=battle.ships[slot],lowPower=(ship.power??20)<=4,plan=lowPower?'':computerPlan(battle,slot);
+ if(lowPower)return {plan:'',fire:'guard',arc:0,portLaserArc:0,starboardLaserArc:0,fleetPlans:{},target:''};
+ const projected=predict(ship,plan);
+ const threats=activeSlots(battle).filter(x=>teamSide(x)!==teamSide(slot)&&!battle.ships[x].dead).map(x=>battle.ships[x]);
+ const target=threats.sort((a,b)=>distance(projected,a)-distance(projected,b))[0];
+ const relative=target?(facingToTarget(projected,target)-projected.d+6)%6:0;
+ const arc=[5,0,1].includes(relative)?0:[0,1,2].includes(relative)?1:[4,5,0].includes(relative)?5:3;
+ const portLaserArc=[4,5].includes(relative)?5:0,starboardLaserArc=[1,2].includes(relative)?1:0;
+ const missileUseful=target&&!ship.missileLost&&(ship.missiles??0)>0&&distance(projected,target)<=7&&(ship.power??20)>6;
+ const fire='laser+particle'+(missileUseful?'+missile':'');
+ return {plan,fire,arc,portLaserArc,starboardLaserArc,fleetPlans:{},target:''};
 }
 function computerTargets(battle,slot){
  const ship=battle.ships[slot],movement=battle.movementOrders?.[slot]||{};
