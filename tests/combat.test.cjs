@@ -392,15 +392,13 @@ test('battle seed is saved in room and validated by Firestore security rules',()
  assert.match(source,/const seed=Number\.isInteger\(r\.seed\)/);
 });
 
-test('online multiplayer forbids swarm while local AI can launch 1v14',()=>{
+test('public lobby offers only multiplayer Gunstar versus Deck Fighter',()=>{
  const lobby=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
- const local=fs.readFileSync(path.join(__dirname,'../game.html'),'utf8');
  const rules=fs.readFileSync(path.join(__dirname,'../firestore.rules'),'utf8');
- assert.doesNotMatch(lobby,/<option value="swarm">/);
- assert.match(lobby,/local-battle\.html\?scenario=swarm/);
- assert.match(local,/launch\.get\('scenario'\)/);
+ assert.doesNotMatch(lobby,/local-battle\.html|<option value="swarm">/);
+ assert.match(lobby,/GUNSTAR vs DECK FIGHTER/);
  assert.match(rules,/request\.resource\.data\.scenario == 'duel'/);
- assert.match(source,/if\(r\.scenario==='swarm'\|\|hosts!==guests/);
+ assert.match(source,/r\.scenario==='swarm'\|\|hosts!==guests/);
 });
 
 test('local Swarm follows rulebook: no-asteroid ships face away; asteroid ships face Gunstar',()=>{
@@ -1204,36 +1202,40 @@ test('Milestone 2: full turn transitions preserve deferred-speed collision prior
  }
 });
 
-test('Local AI and multiplayer share byte-identical FASA tactical engine source',()=>{
+test('retired local AI engine remains separately available for historical regression coverage',()=>{
  const local=fs.readFileSync(path.join(__dirname,'../local-combat-engine.js'),'utf8');
- const start=source.indexOf('const dirs='),end=source.indexOf('let visualEffects=null');
- assert.ok(start>=0&&end>start);
- const shared=source.slice(start,end).trim();
- const localStart=local.indexOf('const dirs='),localEnd=local.lastIndexOf('export {');
- assert.ok(localStart>=0&&localEnd>localStart);
- assert.equal(local.slice(localStart,localEnd).trim(),shared,
-  'Offline AI combat engine diverged from multiplayer; regenerate from online-battle.js');
+ assert.match(local,/function moveLimit\(/);
+ assert.match(local,/function asteroidCollision\(/);
+ assert.match(source,/function moveLimit\(/);
+ assert.match(source,/function asteroidCollision\(/);
 });
-test('Only local AI game modes are linked in the lobby',()=>{
+test('multiplayer lobby hides entry forms after joining and uses live team roster subscriptions',()=>{
  const lobby=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
- const shared=fs.readFileSync(path.join(__dirname,'../local-battle.html'),'utf8');
- assert.match(lobby,/local-battle\.html\?scenario=duel/);
- assert.match(lobby,/local-battle\.html\?scenario=swarm/);
- assert.doesNotMatch(lobby,/mode=hotseat/);
- assert.match(shared,/id="battleQuickStatus"/);
- assert.match(shared,/id="movementControls"/);
- assert.match(shared,/id="targetingPanel"/);
- assert.match(shared,/local-battle\.js/);
+ const controller=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
+ assert.match(lobby,/id="hostState"/);
+ assert.match(lobby,/id="guestState"/);
+ assert.match(lobby,/id="hostCount"/);
+ assert.match(lobby,/id="guestCount"/);
+ assert.doesNotMatch(lobby,/id="ready"/);
+ assert.match(controller,/function showJoinedPanels\(joined\)/);
+ assert.match(controller,/showJoinedPanels\(true\)/);
+ assert.match(controller,/onSnapshot\(doc\(db,'rooms',room\)/);
+ assert.match(controller,/renderRoster\('hostState'/);
+ assert.match(controller,/renderRoster\('guestState'/);
+ assert.match(controller,/const preferred=h<g\?'host':g<h\?'guest'/);
+ assert.match(controller,/const balanced=r=>launchBlockers\(r\)\.length===0/);
+ assert.doesNotMatch(controller,/slotReady|hostReady|guestReady/);
+ assert.doesNotMatch(source,/participants\.every\(slot=>r\[slot\+'Ready'\]\)/);
 });
-
-test('Local AI and multiplayer battle views retain identical tactical styling',()=>{
+test('multiplayer tactical HUD keeps decision-critical damage and phase controls',()=>{
  const online=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
- const local=fs.readFileSync(path.join(__dirname,'../local-battle.html'),'utf8');
- const css=html=>html.match(/<style>([\s\S]*?)<\/style>/)?.[1];
- assert.ok(css(online));
- assert.equal(css(local),css(online),'Local tactical CSS diverged from multiplayer layout; synchronize shared battle screens');
- for(const id of ['map','battleQuickStatus','movementControls','targetingPanel','weaponTargetRows','flightDetail','weaponDetail','crewDetail','fleetStatus']){
+ const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
+ assert.match(online,/id="hudDuel"/);
+ assert.match(online,/id="moveSubmit"/);
+ assert.match(online,/id="submit"/);
+ assert.match(online,/hud-redesign\.css/);
+ for(const id of ['map','movementControls','targetingPanel','weaponTargetRows','flightDetail','weaponDetail','crewDetail']){
   assert.match(online,new RegExp('id="'+id+'"'));
-  assert.match(local,new RegExp('id="'+id+'"'));
  }
+ assert.match(css,/\.hud-system\.offline/);
 });
