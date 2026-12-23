@@ -156,12 +156,14 @@ test('damage reports include system changes and printed table result',()=>{
  assert.ok(events.some(x=>x.includes('DAMAGE')&&x.includes('TABLE')));
  assert.ok(events.some(x=>x.includes('GS-01 DAMAGE RESULT:')));
 });
-test('multiplayer telemetry exposes all local ship damage and survival fields',()=>{
- const render=source.slice(source.indexOf('function render()'),source.indexOf("$('submit').onclick"));
- for(const label of ['LASER MOUNTS','PARTICLE CANNON','MISSILE RACK','PHOTON AMMO','FIRE CHANNELS','TARGETING','LIFE SUPPORT','NEXT-TURN DAMAGE','ASTEROID CHECKS','SPEED LOCK','STABILIZER','ENGINE DAMAGE','VECTOR SYSTEMS','HULL STATUS']){
-  assert.ok(render.includes(label),'Missing local telemetry field: '+label);
+test('ship status cards contain detailed damage and survival fields',()=>{
+ const hud=source.slice(source.indexOf('function hudCrewStatus('),source.indexOf('function render()'));
+ for(const label of ['FUSELAGE DAMAGE','ENGINE DAMAGE','MOBILITY ARCS LOST','VECTOR SYSTEMS LOST','STEERING','SPEED LOCK','LASER MOUNTS','PARTICLE CANNON','MISSILE RACK','PHOTON AMMO','FIRE CHANNELS','TARGETING PENALTY','PILOT','GUNNER','FIRE STATUS','LIFE SUPPORT','NEXT-TURN DAMAGE','ASTEROID CHECKS','HULL STATUS']){
+  assert.ok(hud.includes(label),'Missing HUD diagnostic '+label);
  }
- assert.ok(render.includes('inspect.hull'),'Telemetry must display inspected ship hull');
+ const page=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ assert.doesNotMatch(page,/id="detailedSystemsSection"/);
+ assert.match(page,/id="shipStatusSection"/);
 });
 
 test('original damage narration reports fuselage and engine effects',()=>{
@@ -1239,7 +1241,7 @@ test('multiplayer tactical HUD keeps decision-critical damage and phase controls
  assert.match(online,/id="moveSubmit"/);
  assert.match(online,/id="submit"/);
  assert.match(online,/hud-redesign\.css/);
- for(const id of ['map','movementControls','targetingPanel','weaponTargetRows','flightDetail','weaponDetail','crewDetail']){
+ for(const id of ['map','movementControls','targetingPanel','weaponTargetRows','hudDuel']){
   assert.match(online,new RegExp('id="'+id+'"'));
  }
  assert.match(css,/\.hud-system\.offline/);
@@ -1361,9 +1363,9 @@ test('movement controls sit immediately beneath the tactical map on multiplayer 
  const move=online.indexOf('id="movementControls"');
  const commit=online.indexOf('id="moveCommitWrap"');
  const fire=online.indexOf('FIRE CONTROL',cmd);
- const telemetry=online.indexOf('id="detailedSystemsSection"');
+ const telemetry=online.indexOf('id="shipStatusSection"');
  const sidebar=online.indexOf('<aside class="right">');
- assert.ok(map>=0&&cmd>map&&move>cmd&&commit>move&&fire>commit&&telemetry>fire&&sidebar>telemetry);
+ assert.ok(map>=0&&cmd>map&&move>cmd&&commit>move&&fire>commit&&telemetry>fire&&sidebar<=telemetry);
  assert.equal((online.match(/id="movementControls"/g)||[]).length,1);
  assert.equal((online.match(/id="moveSubmit"/g)||[]).length,1);
  assert.match(css,/\.battle-left>\.flight-command-panel/);
@@ -1409,7 +1411,7 @@ test('multiplayer map removes redundant text and defaults to three zoom-in steps
 test('multiplayer panels share accordion styling and two primary sections open by default',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
  const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
- for(const id of ['tacticalGridSection','flightCommandPanel','detailedSystemsSection','shipStatusSection','missionLogSection','pilotsSection']){
+ for(const id of ['tacticalGridSection','flightCommandPanel','shipStatusSection','missionLogSection','pilotsSection']){
   const start=html.indexOf('id="'+id+'"');
   assert.ok(start>0,'Missing accordion '+id);
   const element=html.slice(html.lastIndexOf('<details',start),html.indexOf('>',start)+1);
@@ -1532,4 +1534,17 @@ test('Map Tools uses a small inline combat-log-style disclosure',()=>{
  assert.ok(css.includes('background:transparent!important'));
  assert.ok(!html.includes('◈ MAP TOOLS &amp; LEGEND'));
  assert.ok(html.includes('hud-redesign.css?v=12'));
+});
+
+test('complete tactical diagnostics live on own and enemy ship cards, without Detailed Systems',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ const js=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ assert.ok(!html.includes('id="detailedSystemsSection"'));
+ for(const id of ['flightDetail','weaponDetail','crewDetail','telemetryDetails','targetPenalty'])assert.ok(!html.includes('id="'+id+'"'));
+ assert.ok(js.includes("hudCard(role,self,false)"));
+ assert.ok(js.includes("hudCard(enemySlot,state.ships[enemySlot],true)"));
+ assert.ok(js.includes("hudSystemDetails(slot,ship)"));
+ assert.ok(js.includes("['FIRE CHANNELS',channels+'/3'"));
+ assert.ok(!js.includes("$('flightDetail')"));
+ assert.ok(html.includes('hud-redesign.css?v=13'));
 });
