@@ -1581,3 +1581,13 @@ test('individual gunstar and deck fighter laser arcs are visible and update with
  assert.ok(js.includes("for(const id of ['arc','portLaserArc','starboardLaserArc'])"));
  assert.ok(js.includes('updateHudVessels()'));
 });
+
+test('laser arc damage follows actual surviving mounts and destroyed ships are visibly offline',()=>{
+ const js=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
+ assert.ok(js.includes("lasers<1?'offline'"));
+ assert.ok(js.includes("lasers<2?'offline'"));
+ assert.ok(js.includes("lasers<3?'offline'"));
+ assert.ok(js.includes("ship.dead?' destroyed'"));
+ assert.ok(css.includes('#hudDuel .hud-vessel.destroyed .hud-tile'));
+});
