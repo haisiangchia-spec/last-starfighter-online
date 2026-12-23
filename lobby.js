@@ -27,28 +27,46 @@ function notice(msg){$('notice').textContent=msg}
 function error(e){console.error(e);notice('ERROR: '+(e?.message||String(e)))}
 const slots=['host','guest','host2','guest2'];
 const slotUid=(r,slot)=>r[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid'];
-const slotReady=(r,slot)=>!!r[slot==='host'?'hostReady':slot==='guest'?'guestReady':slot+'Ready'];
 const sideOf=slot=>slot.startsWith('host')?'STAR LEAGUE · GUNSTAR':'DECK FIGHTER';
 const team=(r,side)=>slots.filter(slot=>slot.startsWith(side)&&!!slotUid(r,slot));
-const launchBlockers=r=>{const h=team(r,'host'),g=team(r,'guest'),missing=[];if(!h.length||!g.length||h.length!==g.length)missing.push('NEED EQUAL TEAMS (CURRENTLY '+h.length+' VS '+g.length+')');if(r.scenario==='swarm')missing.push('SWARM IS VS COMPUTER ONLY · SELECT DUEL');for(const slot of [...h,...g])if(!slotReady(r,slot))missing.push((slot==='host'?'GS-01':slot==='host2'?'GS-02':slot==='guest'?'DF-01':'DF-02')+' NOT READY');return missing};
+const launchBlockers=r=>{const h=team(r,'host'),g=team(r,'guest'),missing=[];if(!h.length||!g.length||h.length!==g.length)missing.push('TEAMS MUST BE EVEN · '+h.length+' vs '+g.length);if(r.scenario==='swarm')missing.push('SWARM IS NOT A MULTIPLAYER MODE');return missing};
 const balanced=r=>launchBlockers(r).length===0;
+function showJoinedPanels(joined){
+ $('pilotPanel').hidden=joined;
+ $('createPanel').hidden=joined;
+ $('joinPanel').hidden=joined;
+}
+function renderRoster(target,slotsOnTeam,r){
+ const root=$(target);
+ root.replaceChildren();
+ for(const slot of slotsOnTeam){
+  const occupied=!!slotUid(r,slot);
+  const item=document.createElement('div');
+  item.className='pilot-slot'+(occupied?'':' empty')+(occupied&&slotUid(r,slot)===uid?' mine':'');
+  const callsign=document.createElement('span');callsign.className='callsign';
+  callsign.textContent=occupied?slotName(r,slot)+(slotUid(r,slot)===uid?' · YOU':''):'OPEN SLOT';
+  const id=document.createElement('span');id.className='slot-id';
+  id.textContent=(slot==='host'||slot==='guest'?'P1':'P2');
+  item.append(callsign,id);root.append(item);
+ }
+}
 function show(r){
  current=r;
  const host=team(r,'host'),guest=team(r,'guest'),equal=host.length===guest.length&&host.length>0,blockers=launchBlockers(r),ready=blockers.length===0;
+ showJoinedPanels(true);
  $('scenarioSettings').hidden=!isRoomOwner(r);
  $('scenarioChoice').value=r.scenario||'duel';$('lobbyAsteroids').checked=!!r.asteroids;$('battleSeed').value=String(currentSeed(r));
  $('seedStatus').textContent=String(currentSeed(r));
  $('scenarioStatus').textContent=('GUNSTAR DUEL')+(r.asteroids?' · ASTEROIDS':' · CLEAR SPACE');
- $('launch').disabled=!ready;$('launch').textContent=ready?'LAUNCH ONLINE BATTLE · READY':'LAUNCH LOCKED · '+(equal?'WAITING FOR READY':'UNEVEN TEAMS');$('launch').title=ready?'All pilots ready to launch':blockers.join(' · ');$('launchHint').textContent=ready?'✓ ALL PILOTS READY · 1v1 OR 2v2 MISSION CAN START':'LAUNCH REQUIREMENTS: '+blockers.join(' · ');$('launchHint').className=ready?'ok':'wait';
+ $('launch').disabled=!ready;$('launch').textContent=ready?'▶ LAUNCH '+host.length+'v'+guest.length:'WAITING FOR BALANCED TEAMS';$('launch').title=ready?'Teams balanced · launch available':blockers.join(' · ');$('launchHint').textContent=ready?'✓ TEAMS BALANCED · '+host.length+'v'+guest.length+' READY TO LAUNCH':'AUTOMATIC TEAM CHECK · '+blockers.join(' · ');$('launchHint').className=ready?'ok':'wait';
  $('roomPanel').hidden=false;$('roomCode').textContent=room;
  $('inviteUrl').value=inviteUrl(room);
  $('side').textContent=slotName(r,role)+' · '+sideOf(role)+' · '+(role.endsWith('2')?'PILOT 2':'PILOT 1')+(isRoomOwner(r)?' · ROOM CREATOR':'');
- $('hostState').textContent=host.map(slot=>(slot==='host'?'P1':'P2')+' '+slotName(r,slot)+': '+(slotReady(r,slot)?'READY':'WAITING')).join(' · ')||'AWAITING PILOT';
- $('guestState').textContent=guest.map(slot=>(slot==='guest'?'P1':'P2')+' '+slotName(r,slot)+': '+(slotReady(r,slot)?'READY':'WAITING')).join(' · ')||'AWAITING PILOT';
+ $('hostCount').textContent=host.length+' / 2';$('guestCount').textContent=guest.length+' / 2';
+ renderRoster('hostState',['host','host2'],r);renderRoster('guestState',['guest','guest2'],r);
  $('balanceState').textContent=host.length+' vs '+guest.length+(equal?' · BALANCED':' · UNEVEN — LAUNCH BLOCKED');
  $('balanceState').className=equal?'ok':'wait';
- $('sessionState').textContent=ready?'ALL PILOTS READY · LAUNCH ENABLED':blockers.join(' · ');
- $('ready').textContent=slotReady(r,role)?'CANCEL READY':'MARK READY';$('ready').disabled=false;
+ $('sessionState').textContent=ready?'LAUNCH AVAILABLE · '+host.length+'v'+guest.length:blockers.join(' · ');
 }
 function subscribe(code){unsubscribe?.();room=code;unsubscribe=onSnapshot(doc(db,'rooms',room),snap=>{
  if(!snap.exists()){notice('Room no longer exists.');return}
@@ -62,7 +80,7 @@ async function createRoom(){if(!uid)return;
   $('create').disabled=true;
   let code;for(let i=0;i<8;i++){code=randomCode();if(!(await getDoc(doc(db,'rooms',code))).exists())break}
   const firstSide=coinFlip()?'host':'guest';
-  const data={ownerUid:uid,hostUid:firstSide==='host'?uid:null,guestUid:firstSide==='guest'?uid:null,host2Uid:null,guest2Uid:null,hostName:firstSide==='host'?name:null,guestName:firstSide==='guest'?name:null,host2Name:null,guest2Name:null,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false,createdAt:serverTimestamp(),scenario:'duel',asteroids:true,seed:randomSeed()};
+  const data={ownerUid:uid,hostUid:firstSide==='host'?uid:null,guestUid:firstSide==='guest'?uid:null,host2Uid:null,guest2Uid:null,hostName:firstSide==='host'?name:null,guestName:firstSide==='guest'?name:null,host2Name:null,guest2Name:null,createdAt:serverTimestamp(),scenario:'duel',asteroids:true,seed:randomSeed()};
   await setDoc(doc(db,'rooms',code),data);
   localStorage.setItem('starfighterPilotName',name);
   subscribe(code);history.replaceState(null,'','#room='+code);
@@ -96,8 +114,8 @@ async function saveScenario(){
  try{
   const asteroid=$('lobbyAsteroids').checked,scenario='duel',seed=Number($('battleSeed').value);
   if(!Number.isSafeInteger(seed)||seed<1||seed>4294967295)throw Error('Seed must be a whole number between 1 and 4294967295.');
-  await updateDoc(doc(db,'rooms',room),{scenario,asteroids:asteroid,seed,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false});
-  notice('SAVED: '+(asteroid?'ASTEROID FIELD ENABLED':'CLEAR SPACE')+' · SEED '+seed+'. All pilots must ready up again.');
+  await updateDoc(doc(db,'rooms',room),{scenario,asteroids:asteroid,seed});
+  notice('SAVED: '+(asteroid?'ASTEROID FIELD ENABLED':'CLEAR SPACE')+' · SEED '+seed+'. Teams are checked automatically.');
  }catch(e){error(e);$('lobbyAsteroids').checked=!!current.asteroids;$('battleSeed').value=String(currentSeed(current))}
  finally{button.disabled=false}
 }
@@ -111,10 +129,6 @@ $('create').onclick=createRoom;$('join').onclick=()=>joinRoom($('codeInput').val
 $('pilotName').addEventListener('keydown',e=>{if(e.key==='Enter'&&pendingInvite){e.preventDefault();joinRoom(pendingInvite)}});
 $('codeInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();joinRoom($('codeInput').value)}});
 $('launch').onclick=()=>{if(!current||!balanced(current)){notice('Launch blocked: '+(current?launchBlockers(current).join(' · '):'ROOM NOT LOADED'));return}location.href='./online-battle.html#room='+room};
-$('ready').onclick=async()=>{if(!room||!role||!current)return;try{
- const field=role+'Ready';
- await updateDoc(doc(db,'rooms',room),{[field]:!slotReady(current,role)});
-}catch(e){error(e)}};
 $('copy').onclick=async()=>{if(!room)return;const url=inviteUrl(room);$('inviteUrl').value=url;try{await navigator.clipboard.writeText(url);notice('Invitation link copied — paste it into WhatsApp or email.')}catch{ $('inviteUrl').focus();$('inviteUrl').select();try{document.execCommand('copy');notice('Invitation link selected/copied. Paste into WhatsApp or email.')}catch{notice('Select the invitation URL and copy it to share.')} }};
-$('leave').onclick=()=>{unsubscribe?.();unsubscribe=null;room=null;role=null;current=null;$('roomPanel').hidden=true;history.replaceState(null,'',location.pathname);notice('Left room view. Your room membership remains reserved so you can reconnect using the same browser.')} ;
+$('leave').onclick=()=>{unsubscribe?.();unsubscribe=null;room=null;role=null;current=null;$('roomPanel').hidden=true;showJoinedPanels(false);history.replaceState(null,'',location.pathname);notice('Left room view. Your room membership remains reserved so you can reconnect using the same browser.')} ;
 if(!firebaseConfig.apiKey||firebaseConfig.apiKey==='REPLACE_ME'||firebaseConfig.projectId==='REPLACE_ME'){$('authStatus').textContent='Firebase configuration required';$('setupHint').hidden=false;notice('Follow SETUP.md to configure the Firebase project.')}else{try{const app=initializeApp(firebaseConfig);auth=getAuth(app);db=getFirestore(app);if(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('emulator')){connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});connectFirestoreEmulator(db,'127.0.0.1',8080)}onAuthStateChanged(auth,async user=>{if(!user){try{await signInAnonymously(auth)}catch(e){error(e)}return}uid=user.uid;$('authStatus').textContent='CONNECTED · ANONYMOUS PILOT';$('create').disabled=false;$('join').disabled=false;const match=location.hash.match(/(?:^#|[&#])room=([A-HJ-NP-Z2-9]{8})(?:$|&)/i);if(match){const code=match[1].toUpperCase();$('codeInput').value=code;pendingInvite=code;$('joinHint').textContent='Invitation received · '+code+' · join with your callsign.';if(!room)await joinRoom(code)}});}catch(e){error(e)}}
