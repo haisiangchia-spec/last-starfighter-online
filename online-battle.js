@@ -1078,9 +1078,15 @@ function hudCard(slot,ship,isEnemy,isFriendly=false){
  const steer={noL:'NO LEFT',noR:'NO RIGHT',lockL:'LEFT ONLY',lockR:'RIGHT ONLY',lockF:'STRAIGHT'};
  const steering=ship.pilot>=6?'UNCONTROLLED':ship.stabilizer?'RANDOM':steer[ship.restrict]||'FREE';
  const speed=ship.constant!=null?'LOCK '+ship.constant:ship.half?'HALF ×'+ship.half:'NORMAL';
- const plannedArcs=(state?.movementOrders?.[slot]||{});
- const arcNames={0:'FWD',1:'RIGHT',5:'LEFT',3:'AFT'};
- const currentArc=gun?(arcNames[Number(plannedArcs.arc??0)]||'FWD'):'PORT / STBD / AFT';
+ const committedArcs=(state?.movementOrders?.[slot]||{});
+ // For the local pilot, arc selection is editable during movement. After
+ // sealing, show the committed arcs shared with all pilots.
+ const selecting=slot===role&&state?.phase==='orders'&&!state.submitted?.[slot];
+ const field=(id,fallback)=>selecting&&typeof document!=='undefined'&&document.getElementById(id)?Number(document.getElementById(id).value):Number(committedArcs[id]??fallback);
+ const arcNames={0:'FWD',1:'STBD',5:'PORT',3:'AFT'};
+ const chosenArc=arcNames[field('arc',0)]||'FWD';
+ const portArc=arcNames[field('portLaserArc',0)]||'FWD';
+ const starboardArc=arcNames[field('starboardLaserArc',0)]||'FWD';
  const pending=[
   ...(ship.nextRestrict?['STEERING']:[]),
   ...(ship.nextStabilizer?['GYRO']:[]),
@@ -1105,8 +1111,14 @@ function hudCard(slot,ship,isEnemy,isFriendly=false){
   ['laser',lasers+'/'+maxLasers,'LASERS',ship.laserLoss?'MOUNT DAMAGE':'OPERATIONAL',lasers===0?'offline':ship.laserLoss?'damaged':'ok'],
   ['particle',ship.particleLost?'OFF':'ON','PARTICLE',ship.particleLost?'DESTROYED':'OPERATIONAL',ship.particleLost?'offline':'ok'],
   ['missile',ship.missileLost?'OFF':String(ammo),'PHOTON',ship.missileLost?'RACK DESTROYED':'MISSILES REMAIN',ship.missileLost?'offline':ammo===0?'caution':'ok'],
-  ['arc',currentArc,'FIRE ARCS',lostChannels?lostChannels+' CHANNEL(S) LOST':gun?'LASERS SHARED':'PORT / STBD / AFT',lostChannels?'damaged':'ok'],
-  ['channel',channels+'/3','CHANNELS','POWERED GROUPS',channels<3?'damaged':'ok'],
+  ...(gun?[
+   ['arc',chosenArc,'L1+L2 ARC','SHARED LASER ARC',lasers===0?'offline':lostChannels?'damaged':'ok']
+  ]:[
+   ['arc',portArc,'L1 ARC','FWD / PORT',ship.laserLoss>=1?'offline':lostChannels?'damaged':'ok'],
+   ['arc',starboardArc,'L2 ARC','FWD / STBD',ship.laserLoss>=2?'offline':lostChannels?'damaged':'ok'],
+   ['arc','AFT','L3 ARC','FIXED REAR',ship.laserLoss>=3?'offline':lostChannels?'damaged':'ok']
+  ]),
+  ['channel',channels+'/3','CHANNELS',lostChannels?lostChannels+' LOST':'POWERED GROUPS',channels<3?'damaged':'ok'],
   ['aim','+'+aimPenalty,'TARGET','TO ATTACK ROLL',aimPenalty?'damaged':'ok']
  ];
  const crew=[
