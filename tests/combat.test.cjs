@@ -1389,7 +1389,7 @@ test('battle links force a fresh multiplayer HUD page containing collapsed map c
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
  assert.ok(lobby.includes('online-battle.html?ui=map-tools-accordion-v2#room='));
  assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
- assert.ok(html.includes('hud-redesign.css?v=6'));
+ assert.ok(html.includes('hud-redesign.css?v=8'));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
 });
 
@@ -1452,7 +1452,7 @@ test('movement limits show remaining steps and turns and vector buttons never op
  assert.match(battle,/function closeVectorKeyboard\(\)/);
  assert.match(battle,/\$\('plan'\)\.blur\(\)/);
  assert.doesNotMatch(battle,/\$\('plan'\)\.focus\(\)/);
- assert.match(html,/online-battle\.js\?v=204/);
+ assert.ok(html.includes('online-battle.js?v=205'));
 });
 
 test('Fire Control is a separate accordion with no Death Blossom or extra button instructions',()=>{
