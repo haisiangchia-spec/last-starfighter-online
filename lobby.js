@@ -3,12 +3,13 @@ import { getAuth, signInAnonymously, onAuthStateChanged, connectAuthEmulator } f
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 const $=id=>document.getElementById(id);
-let auth,db,uid=null,room=null,role=null,unsubscribe=null,current=null;
+let auth,db,uid=null,room=null,role=null,unsubscribe=null,current=null,launchPreparing=false;
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const roomCodePattern=/^[A-HJ-NP-Z2-9]{8}$/;
 const inviteUrl=code=>{const url=new URL('./index.html',location.href);url.search='';url.hash='room='+code;return url.toString()};
 let pendingInvite=null;
 function randomSeed(){const seed=new Uint32Array(1);crypto.getRandomValues(seed);return seed[0]||1}
+function freshBattleSeed(previous){let next;do{next=randomSeed()}while(next===previous);return next}
 function coinFlip(){const b=new Uint32Array(1);crypto.getRandomValues(b);return (b[0]&1)===0}
 function pilotName(){const value=$('pilotName').value.trim().replace(/\s+/g,' ');if(!value||value.length>24)throw Error('Enter your pilot name (1–24 characters) before creating or joining a room.');return value}
 const slotName=(r,slot)=>r[slot+'Name']||'UNNAMED PILOT';
@@ -68,7 +69,10 @@ function show(r){
  renderRoster('hostState',['host','host2'],r);renderRoster('guestState',['guest','guest2'],r);
  $('balanceState').textContent=host.length+' vs '+guest.length+(equal?' · BALANCED':' · UNEVEN — LAUNCH BLOCKED');
  $('balanceState').className=equal?'ok':'wait';
- $('sessionState').textContent=ready?'LAUNCH AVAILABLE · '+host.length+'v'+guest.length:blockers.join(' · ');
+ $('sessionState').textContent=launchPreparing?'PREPARING NEW BATTLE · RANDOMIZING FIELD':ready?'LAUNCH AVAILABLE · '+host.length+'v'+guest.length:blockers.join(' · ');
+ if(launchPreparing){$('launch').disabled=true;$('launch').textContent='PREPARING NEW BATTLE';
+  if(ready){launchPreparing=false;location.href='./online-battle.html#room='+room;return}
+ }
 }
 function subscribe(code){unsubscribe?.();room=code;unsubscribe=onSnapshot(doc(db,'rooms',room),snap=>{
  if(!snap.exists()){notice('Room no longer exists.');return}
@@ -141,7 +145,20 @@ $('pilotName').value=localStorage.getItem('starfighterPilotName')||'';
 $('create').onclick=createRoom;$('join').onclick=()=>joinRoom($('codeInput').value);
 $('pilotName').addEventListener('keydown',e=>{if(e.key==='Enter'&&pendingInvite){e.preventDefault();joinRoom(pendingInvite)}});
 $('codeInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();joinRoom($('codeInput').value)}});
-$('launch').onclick=()=>{if(!current||!balanced(current)){notice('Launch blocked: '+(current?launchBlockers(current).join(' · '):'ROOM NOT LOADED'));return}location.href='./online-battle.html#room='+room};
+$('launch').onclick=async()=>{
+ if(launchPreparing||!current||!balanced(current)){if(!launchPreparing)notice('Launch blocked: '+(current?launchBlockers(current).join(' · '):'ROOM NOT LOADED'));return}
+ // Only the room creator may change the shared seed. The legacy Firestore rules
+ // require clearing the internal ready bits on mission-setting changes; pilots
+ // re-arm automatically in the live room listener (no manual Ready control).
+ if(!isRoomOwner(current)){location.href='./online-battle.html#room='+room;return}
+ launchPreparing=true;$('launch').disabled=true;$('launch').textContent='GENERATING NEW BATTLE';
+ try{
+  const seed=freshBattleSeed(currentSeed(current));
+  await updateDoc(doc(db,'rooms',room),{seed,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false});
+  notice('NEW BATTLE SEED '+seed+' · synchronizing all pilots.');
+  // Live roster listener navigates only once all joined pilots have auto-armed.
+ }catch(e){launchPreparing=false;error(e);if(current)show(current)}
+};
 $('copy').onclick=async()=>{if(!room)return;const url=inviteUrl(room);$('inviteUrl').value=url;try{await navigator.clipboard.writeText(url);notice('Invitation link copied — paste it into WhatsApp or email.')}catch{ $('inviteUrl').focus();$('inviteUrl').select();try{document.execCommand('copy');notice('Invitation link selected/copied. Paste into WhatsApp or email.')}catch{notice('Select the invitation URL and copy it to share.')} }};
-$('leave').onclick=()=>{unsubscribe?.();unsubscribe=null;room=null;role=null;current=null;$('roomPanel').hidden=true;showJoinedPanels(false);history.replaceState(null,'',location.pathname);notice('Left room view. Your room membership remains reserved so you can reconnect using the same browser.')} ;
+$('leave').onclick=()=>{unsubscribe?.();unsubscribe=null;launchPreparing=false;room=null;role=null;current=null;$('roomPanel').hidden=true;showJoinedPanels(false);history.replaceState(null,'',location.pathname);notice('Left room view. Your room membership remains reserved so you can reconnect using the same browser.')} ;
 if(!firebaseConfig.apiKey||firebaseConfig.apiKey==='REPLACE_ME'||firebaseConfig.projectId==='REPLACE_ME'){$('authStatus').textContent='Firebase configuration required';$('setupHint').hidden=false;notice('Follow SETUP.md to configure the Firebase project.')}else{try{const app=initializeApp(firebaseConfig);auth=getAuth(app);db=getFirestore(app);if(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('emulator')){connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});connectFirestoreEmulator(db,'127.0.0.1',8080)}onAuthStateChanged(auth,async user=>{if(!user){try{await signInAnonymously(auth)}catch(e){error(e)}return}uid=user.uid;$('authStatus').textContent='CONNECTED · ANONYMOUS PILOT';$('create').disabled=false;$('join').disabled=false;const match=location.hash.match(/(?:^#|[&#])room=([A-HJ-NP-Z2-9]{8})(?:$|&)/i);if(match){const code=match[1].toUpperCase();$('codeInput').value=code;pendingInvite=code;$('joinHint').textContent='Invitation received · '+code+' · join with your callsign.';if(!room)await joinRoom(code)}});}catch(e){error(e)}}
