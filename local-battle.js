@@ -1,7 +1,7 @@
 import {defaultWeaponTarget,targetDescription,attachHexInspector} from './tactical-inspection.js?v=1';
-import {runFirePlayback,createLiveLog,renderCombatLog,normalizeCombatLog,unlockCombatAudio,playCombatSound} from './combat-playback.js?v=2';
+import {runFirePlayback,createLiveLog,renderCombatLog,compactCombatReport,unlockCombatAudio,playCombatSound} from './combat-playback.js?v=3';
 // Offline AI controller for the same tactical interface used by multiplayer.
-import {chooseComputerVector,initial,initialSwarm,apply,predict,moveLimit,turnLimit,weaponTargets,weaponArc,usableWeaponKinds,fireControlCrewReason,rocksFor,distance,facingToTarget,dirs,NQ,NR,activeFleet,isSwarm} from './local-combat-engine.js?v=3';
+import {chooseComputerVector,initial,initialSwarm,apply,predict,moveLimit,turnLimit,weaponTargets,weaponArc,usableWeaponKinds,fireControlCrewReason,rocksFor,distance,facingToTarget,dirs,NQ,NR,activeFleet,isSwarm} from './local-combat-engine.js?v=4';
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
 let scenario=params.get('scenario')==='swarm'?'swarm':'duel';
@@ -428,7 +428,7 @@ $('center').onclick=()=>{zoom=1;draw()};
 $('toggleArcs').onclick=()=>{showArcs=!showArcs;$('toggleArcs').textContent=showArcs?'HIDE ARCS':'SHOW ARCS';draw()};
 $('help').onclick=()=>$('helpDialog').showModal();
 $('closeHelp').onclick=()=>$('helpDialog').close();
-$('copyBattleReport').onclick=()=>navigator.clipboard?.writeText(normalizeCombatLog(state?.log||[]).join('\n'));
+$('copyBattleReport').onclick=()=>navigator.clipboard?.writeText(compactCombatReport(state?.log||[]));
 for(const id of ['laser','particle','missile'])$(id).addEventListener('change',()=>{targetDraft={};render()});
 $('resolve').disabled=true;
 $('localScenario').value=scenario;$('localAsteroids').value=asteroids?'on':'off';$('localSeed').value=seed;

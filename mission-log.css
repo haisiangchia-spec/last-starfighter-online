@@ -1,0 +1,18 @@
+/* Compact shot cards and linked subsystem effects, shared across local and online. */
+.combat-log-line.log-attack{padding:8px 7px;margin:3px 0;border-radius:4px;background:#13283a;border-left:3px solid #55cfa5;line-height:1.4;white-space:normal}
+.combat-log-line.log-attack.combat-log-miss{border-left-color:#547082;background:#101e2b;color:#93aabb;padding:5px 7px}
+.log-fighter{display:inline-block;border:1px solid #36576d;border-radius:3px;padding:1px 5px;font-weight:700;font-size:.94em;max-width:100%;overflow-wrap:anywhere;color:#d3e8f3;background:#102737}
+.log-fighter.log-gunstar{border-color:#2c8896;color:#75f4ff;background:#103440}
+.log-fighter.log-deck{border-color:#ae5367;color:#ffacba;background:#382032}
+.log-arrow{color:#9db8c6}
+.log-outcome,.log-effect{display:flex;align-items:center;gap:6px;min-width:0}
+.log-outcome{margin-top:4px}
+.log-system-icon{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}
+.log-weapon{flex:1}
+.log-result{font-weight:800;letter-spacing:.04em}
+.log-impact{margin:5px 0 0;padding:5px 6px!important;border-left:2px solid #ff5c77;border-radius:3px;color:#ffd0d9;background:#411f2a;white-space:normal}
+.log-impact .log-fighter{margin-bottom:3px}
+.log-effect{align-items:flex-start;padding:2px 0}
+.log-effect-text{overflow-wrap:anywhere}
+.log-notice .log-system-icon{margin:0 5px}
+.log-attack .log-impact .log-system-icon{color:#ff8297}

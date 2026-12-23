@@ -94,19 +94,33 @@ function asteroidCollision(ship,rocks,turn,side,step,speed,events){
  }
  return hit;
 }
-function missileBlast(out,rocks,target,hits,events,source){
+// Presentation metadata: preserve attack attribution through deferred damage.
+function logShot(events,shots,actor,target){
+ const shot=shots[shots.length-1];
+ shot.actor=actor;shot.target=target;
+ events[shot.eventIndex]+=' [fire:'+actor+'>'+target+'#'+shot.eventIndex+']';
+ return {kind:shot.kind,index:shot.eventIndex};
+}
+function linkedDamage(ship,hit,seed,side,events){
+ const start=events.length;
+ damageShip(ship,hit.kind||hit,seed,side,events);
+ if(hit.index!=null){
+  for(let i=start;i<events.length;i++)if(events[i].includes(' DAMAGE RESULT: '))events[i]+=' [impact:'+hit.index+']';
+ }
+}
+function missileBlast(out,rocks,target,hits,events,source,hit=null){
  const rockHit=rocks.has(rockKey(target.q,target.r));
  for(const [slot,ship] of Object.entries(out.ships)){
   if(ship.dead)continue;
   if((rockHit&&ship.q===target.q&&ship.r===target.r)||(!rockHit&&distance(ship,target)<=1)){
-   hits[slot].push('missile');
+   hits[slot].push(hit||'missile');
    events.push(source.toUpperCase()+' MISSILE BLAST → '+(teamSide(slot)==='host'?'STAR LEAGUE':'KO-DAN')+' '+slot.toUpperCase()+' AT '+ship.q+','+ship.r);
   }
  }
  if(rockHit){
   out.asteroids=(out.asteroids||[]).filter(p=>{const [q,r]=rockCoords(p);return q!==target.q||r!==target.r});
   rocks.delete(rockKey(target.q,target.r));
-  events.push('ASTEROID DESTROYED BY PHOTON MISSILE AT '+target.q+','+target.r);
+  events.push('ASTEROID DESTROYED BY PHOTON MISSILE AT '+target.q+','+target.r+(hit?' [impact:'+hit.index+']':''));
  }
 }
 function firingBlocked(a,b,rocks){return blocked(a,b,rocks)||(rocks.has(rockKey(a.q,a.r))&&rocks.has(rockKey(b.q,b.r)))}
@@ -256,7 +270,7 @@ function damageEffects(ship,before,side,events){
  if(ship.dead&&!before.dead)events.push(id+' EXPLODES / REMOVED FROM ACTIVE PLAY.');
  if(ship.pilot>=6&&before.pilot<6&&!ship.dead)events.push(id+' PILOT KILLED — CRAFT CONTINUES AT PREVIOUS SPEED WITH RANDOM STABILIZER; GUNNER MAY STILL FIRE.');
 }
-function damageShip(ship,kind,turn,side,events,collisionTable=null){const before={...ship};const salt=teamSide(side)==='host'?19:47;const red=roll(turn*1009+salt),white=roll(turn*3001+salt),table=collisionTable??Math.max(1,Math.min(6,red+(kind==='particle'?1:kind==='missile'?-1:0))),code=damageRows[table-1][white-1];events.push(`${teamSide(side)==='host'?'STAR LEAGUE':'KO-DAN'} DAMAGE ${collisionTable?'COLLISION SPEED '+collisionTable:'RED '+red} WHITE ${white} → TABLE ${table}: ${code}`);for(const part of code.split(',')){const c=part[0],n=Number(part.slice(1))||1;if(c==='F')ship.hull=(ship.hull||0)+n;if(c==='E')ship.engine=(ship.engine||0)+n;if(c==='P'){ship.power=Math.max(0,(ship.power??20)-n);ship.powerPlantHitThisTurn=true}if(c==='T')ship.aim=(ship.aim||0)+1;if(c==='W'){const crew=teamSide(side)==='host'&&roll(turn*587+salt)>3?'gunner':'pilot';const previous=ship[crew]||0;ship[crew]=previous+1;crewInjuryCheck(ship,crew,previous,turn,salt,events,side)}if(c==='K'){const crew=teamSide(side)==='host'&&roll(turn*593+salt)>3?'gunner':'pilot';ship[crew]=6;if(crew==='pilot')ship.killedSpeed=ship.lastMove??0;ship[crew==='pilot'?'unconsciousPilot':'unconsciousGunner']=0}if(c==='D')ship.dead=true;if(c==='X'){const z=roll(turn*511+salt),maxLasers=teamSide(side)==='host'?2:3;if(z<=2){if((ship.laserLoss||0)<maxLasers)ship.laserLoss=(ship.laserLoss||0)+1;else events.push(side.toUpperCase()+' ALL LASER TURRETS ALREADY DESTROYED')}else if(z<=4){if(ship.particleLost)events.push(side.toUpperCase()+' PARTICLE CANNON ALREADY DESTROYED');ship.particleLost=true}else{if(ship.missileLost)events.push(side.toUpperCase()+' MISSILE RACK ALREADY DESTROYED');ship.missileLost=true}events.push(side.toUpperCase()+' WEAPON DESTRUCTION DIE '+z+' → '+(z<=2?'LASER':z<=4?'PARTICLE':'MISSILE'))}if(c==='L'){if(!ship.life)ship.life=6;else events.push(side.toUpperCase()+' REPEATED LIFE SUPPORT HIT · NO ADDITIONAL EFFECT')}if(c==='R')ship.nextRestrict=(ship.nextRestrict||0)+1;if(c==='S')ship.nextStabilizer=(ship.nextStabilizer||0)+1;if(c==='H')ship.nextHalf=(ship.nextHalf||0)+1;if(c==='N')ship.nextConstant=(ship.nextConstant||0)+1}ship.hp=Math.max(0,20-(ship.hull||0));if((ship.hull||0)>=20||(ship.engine||0)>=10)ship.dead=true;if(ship.dead)ship.hp=0;const name=side==='host'?'GS-01':side==='host2'?'GS-02':side==='guest2'?'DF-02':'DF-01';const changes=[['FUSELAGE','hull'],['ENGINE','engine'],['POWER','power'],['TARGETING','aim'],['PILOT','pilot'],['GUNNER','gunner'],['LASERS LOST','laserLoss'],['MISSILES','missiles']].filter(([,k])=>(ship[k]??0)!==(before[k]??0)).map(([label,k])=>label+' '+(before[k]??0)+' → '+(ship[k]??0));for(const [label,k] of [['PARTICLE CANNON','particleLost'],['MISSILE RACK','missileLost'],['DESTROYED','dead']])if(!!ship[k]!==!!before[k])changes.push(label+' '+(ship[k]?'YES':'NO'));for(const [label,k] of [['STEERING RESTRICTION','nextRestrict'],['STABILIZER','nextStabilizer'],['HALF SPEED','nextHalf'],['NO SPEED CHANGE','nextConstant'],['LIFE SUPPORT','life']])if((ship[k]??0)!==(before[k]??0))changes.push(label+' '+(before[k]??0)+' → '+(ship[k]??0));events.push(name+' DAMAGE RESULT: '+(changes.join(' · ')||'NO ADDITIONAL SYSTEM EFFECT'));damageEffects(ship,before,side,events);}
+function damageShip(ship,kind,turn,side,events,collisionTable=null){const before={...ship};const salt=teamSide(side)==='host'?19:47;const red=roll(turn*1009+salt),white=roll(turn*3001+salt),table=collisionTable??Math.max(1,Math.min(6,red+(kind==='particle'?1:kind==='missile'?-1:0))),code=damageRows[table-1][white-1];events.push(`${teamSide(side)==='host'?'STAR LEAGUE':'KO-DAN'} DAMAGE ${collisionTable?'COLLISION SPEED '+collisionTable:'RED '+red} WHITE ${white} → TABLE ${table}: ${code}`);for(const part of code.split(',')){const c=part[0],n=Number(part.slice(1))||1;if(c==='F')ship.hull=(ship.hull||0)+n;if(c==='E')ship.engine=(ship.engine||0)+n;if(c==='P'){ship.power=Math.max(0,(ship.power??20)-n);ship.powerPlantHitThisTurn=true}if(c==='T')ship.aim=(ship.aim||0)+1;if(c==='W'){const crew=teamSide(side)==='host'&&roll(turn*587+salt)>3?'gunner':'pilot';const previous=ship[crew]||0;ship[crew]=previous+1;crewInjuryCheck(ship,crew,previous,turn,salt,events,side)}if(c==='K'){const crew=teamSide(side)==='host'&&roll(turn*593+salt)>3?'gunner':'pilot';ship[crew]=6;if(crew==='pilot')ship.killedSpeed=ship.lastMove??0;ship[crew==='pilot'?'unconsciousPilot':'unconsciousGunner']=0}if(c==='D')ship.dead=true;if(c==='X'){const z=roll(turn*511+salt),maxLasers=teamSide(side)==='host'?2:3;if(z<=2){if((ship.laserLoss||0)<maxLasers)ship.laserLoss=(ship.laserLoss||0)+1;else events.push(side.toUpperCase()+' ALL LASER TURRETS ALREADY DESTROYED')}else if(z<=4){if(ship.particleLost)events.push(side.toUpperCase()+' PARTICLE CANNON ALREADY DESTROYED');ship.particleLost=true}else{if(ship.missileLost)events.push(side.toUpperCase()+' MISSILE RACK ALREADY DESTROYED');ship.missileLost=true}events.push(side.toUpperCase()+' WEAPON DESTRUCTION DIE '+z+' → '+(z<=2?'LASER':z<=4?'PARTICLE':'MISSILE'))}if(c==='L'){if(!ship.life)ship.life=6;else events.push(side.toUpperCase()+' REPEATED LIFE SUPPORT HIT · NO ADDITIONAL EFFECT')}if(c==='R')ship.nextRestrict=(ship.nextRestrict||0)+1;if(c==='S')ship.nextStabilizer=(ship.nextStabilizer||0)+1;if(c==='H')ship.nextHalf=(ship.nextHalf||0)+1;if(c==='N')ship.nextConstant=(ship.nextConstant||0)+1}ship.hp=Math.max(0,20-(ship.hull||0));if((ship.hull||0)>=20||(ship.engine||0)>=10)ship.dead=true;if(ship.dead)ship.hp=0;const name=side==='host'?'GS-01':side==='host2'?'GS-02':side==='guest2'?'DF-02':'DF-01';const changes=[['FUSELAGE','hull'],['ENGINE','engine'],['POWER','power'],['TARGETING','aim'],['PILOT','pilot'],['GUNNER','gunner'],['LASERS LOST','laserLoss'],['MISSILES','missiles']].filter(([,k])=>(ship[k]??0)!==(before[k]??0)).map(([label,k])=>label+' '+(before[k]??0)+' → '+(ship[k]??0));for(const [label,k] of [['PARTICLE CANNON','particleLost'],['MISSILE RACK','missileLost'],['DESTROYED','dead']])if(!!ship[k]!==!!before[k])changes.push(label+' '+(ship[k]?'YES':'NO'));for(const [label,k] of [['STEERING RESTRICTION','nextRestrict'],['STABILIZER','nextStabilizer'],['HALF SPEED','nextHalf'],['NO SPEED CHANGE','nextConstant'],['LIFE SUPPORT','life']])if((ship[k]??0)!==(before[k]??0))changes.push(label+' '+(before[k]??0)+' → '+(ship[k]??0));for(const [label,k] of [['PILOT UNCONSCIOUS','unconsciousPilot'],['GUNNER UNCONSCIOUS','unconsciousGunner']])if((ship[k]??0)>(before[k]??0))changes.push(label+' NEXT TURN');events.push(name+' DAMAGE RESULT: '+(changes.join(' · ')||'NO ADDITIONAL SYSTEM EFFECT'));damageEffects(ship,before,side,events);}
 
 
 // Presentation-only trace recorded from the authoritative movement resolution.
@@ -299,7 +313,8 @@ function completedTurnLog(s,events,stage,winner,limit){
   const end=marker>=0&&(nextTurn<0||marker<nextTurn)?marker+1:nextTurn>=0?nextTurn:previous.length;
   lines=[...previous.slice(0,end),...events.slice(1),...previous.slice(end)];
  }
- const log=cleanTurnHeadings(lines).slice(0,limit);
+ const nextHeading=lines.findIndex((line,i)=>i>0&&/^TURN \d+(?: \/ .+)?$/.test(line)&&line!==events[0]);
+ const log=cleanTurnHeadings(lines).slice(0,Math.max(limit,nextHeading<0?lines.length:nextHeading));
  if(winner)log.unshift('BATTLE OVER: '+winner);
  return log;
 }
@@ -461,7 +476,8 @@ function applyDoubles(s,orders,stage='full'){
      const d1=roll(seed),d2=roll(seed+517),hit=d1+d2>=preview.toHit;
      shots.push({eventIndex:events.length,side:slot,kind,hit,from:{q:ship.q,r:ship.r},to:rockTarget});
      events.push(label+' PHOTON MISSILE → '+chosen+' 2D6 '+d1+'+'+d2+' VS '+preview.toHit+' '+(hit?'HIT':'MISS'));
-     if(hit)missileBlast(out,rocks,rockTarget,hits,events,slot);
+     const attack=logShot(events,shots,slot,chosen);
+     if(hit)missileBlast(out,rocks,rockTarget,hits,events,slot,attack);
      ship.missiles--;
      continue;
     }
@@ -477,14 +493,15 @@ function applyDoubles(s,orders,stage='full'){
     const hit=d1+d2>=threshold;
     shots.push({eventIndex:events.length,side:slot,kind,hit,from:{q:ship.q,r:ship.r},to:{q:enemy.q,r:enemy.r}});
     events.push(label+' '+kind.toUpperCase()+' → '+chosen.toUpperCase()+' 2D6 '+d1+'+'+d2+' VS '+threshold+' '+(hit?'HIT':'MISS'));
+    const attack=logShot(events,shots,slot,chosen);
     if(hit){
-     if(kind==='missile')missileBlast(out,rocks,enemy,hits,events,slot);else hits[chosen].push(kind);
+     if(kind==='missile')missileBlast(out,rocks,enemy,hits,events,slot,attack);else hits[chosen].push(attack);
     }
     if(kind==='missile')ship.missiles--;
    }
   }
  }
- for(const slot of battleSlots)for(let i=0;i<hits[slot].length;i++)damageShip(out.ships[slot],hits[slot][i],s.turn*10000+battleSlots.indexOf(slot)*1000+i*37+1,slot,events);
+ for(const slot of battleSlots)for(let i=0;i<hits[slot].length;i++)linkedDamage(out.ships[slot],hits[slot][i],s.turn*10000+battleSlots.indexOf(slot)*1000+i*37+1,slot,events);
  for(const slot of battleSlots){
   const sh=out.ships[slot];endTurnDamageOnline(sh,s.turn,slot,events);
  }
@@ -560,7 +577,8 @@ function apply(s,orders,stage='full'){
      const hit=d1+d2>=preview.toHit;
      shots.push({eventIndex:events.length,side,kind,hit,from:{q:ship.q,r:ship.r},to:rockTarget});
      events.push(label+' PHOTON MISSILE → '+chosen+' 2D6 '+d1+'+'+d2+' VS '+preview.toHit+': '+(hit?'HIT':'MISS'));
-     if(hit)missileBlast(out,firingRocks,rockTarget,hits,events,side);
+     const attack=logShot(events,shots,side,chosen);
+     if(hit)missileBlast(out,firingRocks,rockTarget,hits,events,side,attack);
      ship.missiles--;events.push(label+' PHOTON MISSILE EXPENDED · '+ship.missiles+' REMAINING');
      continue;
     }
@@ -571,8 +589,9 @@ function apply(s,orders,stage='full'){
     const [d1,d2]=dice(s.turn,side,kind,shotIndex++),target=weaponData[kind].base+Math.max(1,range)-1+Math.min(4,Math.max(ship.aim||0,Math.floor((ship.engine||0)/2),Math.floor((ship.hull||0)/4)))+(enemy.lastMove===0?-1:0)+(rocks.has(rockKey(ship.q,ship.r))?1:0)+(rocks.has(rockKey(enemy.q,enemy.r))?1:0),hit=d1+d2>=target;
     shots.push({eventIndex:events.length,side,kind,hit,from:{q:ship.q,r:ship.r},to:{q:enemy.q,r:enemy.r}});
     events.push(label+' '+kind.toUpperCase()+' '+(i+1)+' 2D6 '+d1+'+'+d2+'='+ (d1+d2)+' VS '+target+': '+(hit?'HIT':'MISS'));
+    const attack=logShot(events,shots,side,chosen);
     if(hit){
-     if(kind==='missile')missileBlast(out,firingRocks,enemy,hits,events,side);else hits[enemySide].push(kind);
+     if(kind==='missile')missileBlast(out,firingRocks,enemy,hits,events,side,attack);else hits[enemySide].push(attack);
     }
     if(kind==='missile'){ship.missiles--;events.push(label+' PHOTON MISSILE EXPENDED · '+ship.missiles+' REMAINING')}
    }
@@ -581,7 +600,7 @@ function apply(s,orders,stage='full'){
  for(const side of ['host','guest'])for(let i=0;i<hits[side].length;i++){
   // Separate each hit's damage dice, including simultaneous missile splash.
   const hitSeed=s.turn*10000+(teamSide(side)==='host'?1000:5000)+i*37+1;
-  damageShip(out.ships[side],hits[side][i],hitSeed,side,events);
+  linkedDamage(out.ships[side],hits[side][i],hitSeed,side,events);
  }
  for(const side of ['host','guest'])endTurnDamageOnline(out.ships[side],s.turn,side,events);
  const a=out.ships.host,b=out.ships.guest;
@@ -636,18 +655,19 @@ function applySwarm(s,orders,stage='full'){
   const target=base+range-1+Math.min(4,attacker.aim||0)+(defender.lastMove===0?-1:0)+(rocks.has(rockKey(attacker.q,attacker.r))?1:0)+(rocks.has(rockKey(defender.q,defender.r))?1:0),hit=a+b>=target;
   shots.push({eventIndex:events.length,side,kind,hit,from:{q:attacker.q,r:attacker.r},to:{q:defender.q,r:defender.r}});
   events.push(id+' '+kind.toUpperCase()+' → '+targetId+': '+a+'+'+b+' VS '+target+' '+(hit?'HIT':'MISS'));
+  const attack=logShot(events,shots,id,targetId);
   if(hit){
    if(kind==='missile'){
     // Missile blast can damage friendly vessels as well as enemies.
     const rockHit=rocks.has(rockKey(defender.q,defender.r));
     for(const [slot,ship] of [['host',gun],...live()]){
-     if(!ship.dead&&((rockHit&&ship.q===defender.q&&ship.r===defender.r)||(!rockHit&&distance(ship,defender)<=1)))hits[slot].push(kind);
+     if(!ship.dead&&((rockHit&&ship.q===defender.q&&ship.r===defender.r)||(!rockHit&&distance(ship,defender)<=1)))hits[slot].push(attack);
     }
     if(rockHit){
      const key=rockKey(defender.q,defender.r);rocks.delete(key);out.asteroids=(out.asteroids||[]).filter(p=>{const [q,r]=rockCoords(p);return rockKey(q,r)!==key});
-     events.push('MISSILE DESTROYS ASTEROID AT '+key);
+     events.push('MISSILE DESTROYS ASTEROID AT '+key+' [impact:'+attack.index+']');
     }
-   }else hits[targetId==='GS-01'?'host':targetId].push(kind);
+   }else hits[targetId==='GS-01'?'host':targetId].push(attack);
   }
   return true;
  }
@@ -708,7 +728,7 @@ function applySwarm(s,orders,stage='full'){
       for(const [id,ship] of live()){
        if(hits[id].length>(before[id]??0)){
         ship.dead=true;ship.hp=0;hits[id]=[];
-        events.push(id+' DESTROYED DURING DEATH BLOSSOM');
+        events.push(id+' DESTROYED DURING DEATH BLOSSOM [impact:'+shots[shots.length-1].eventIndex+']');
        }
       }
      }
@@ -745,14 +765,15 @@ function applySwarm(s,orders,stage='full'){
      const hit=a+b>=preview.toHit;
      shots.push({eventIndex:events.length,side:'host',kind:'missile',hit,from:{q:gun.q,r:gun.r},to:rockTarget});
      events.push('GS-01 PHOTON MISSILE → '+chosen+': '+a+'+'+b+' VS '+preview.toHit+' '+(hit?'HIT':'MISS'));
+     const attack=logShot(events,shots,'GS-01',chosen);
      if(hit){
       for(const [id,ship] of [['host',gun],...live()]){
-       if(!ship.dead&&ship.q===rockTarget.q&&ship.r===rockTarget.r)hits[id].push('missile');
+       if(!ship.dead&&ship.q===rockTarget.q&&ship.r===rockTarget.r)hits[id].push(attack);
       }
       const rock=rockKey(rockTarget.q,rockTarget.r);
       rocks.delete(rock);
       out.asteroids=(out.asteroids||[]).filter(p=>{const [q,r]=rockCoords(p);return rockKey(q,r)!==rock});
-      events.push('MISSILE DESTROYS ASTEROID AT '+rock);
+      events.push('MISSILE DESTROYS ASTEROID AT '+rock+' [impact:'+attack.index+']');
      }
      gun.missiles=Math.max(0,gun.missiles-1);
      continue;
@@ -771,10 +792,10 @@ function applySwarm(s,orders,stage='full'){
   // Damage to the Gunstar still uses the normal damage tables.
   if(id!=='host'){
    ship.dead=true;ship.hp=0;
-   events.push(id+' DESTROYED — SWARM SHIP ELIMINATED BY ONE HIT');
+   events.push(id+' DESTROYED — SWARM SHIP ELIMINATED BY ONE HIT [impact:'+kinds[0].index+']');
    continue;
   }
-  for(let i=0;i<kinds.length&&!ship.dead;i++)damageShip(ship,kinds[i],s.turn*97+i*37,side,events);
+  for(let i=0;i<kinds.length&&!ship.dead;i++)linkedDamage(ship,kinds[i],s.turn*97+i*37,side,events);
  }
  // Every mode now uses the same FASA end-of-turn crew, life-support,
  // steering and deferred-speed transitions. Surviving Swarm craft

@@ -1391,7 +1391,7 @@ test('map legend and zoom tools are collapsed by default directly below the map'
 test('battle links force a fresh multiplayer HUD page containing collapsed map controls',()=>{
  const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
- assert.ok(lobby.includes('online-battle.html?ui=compact-battle-actions-v1#room='));
+ assert.ok(lobby.includes('online-battle.html?ui=compact-mission-log-v1#room='));
  assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
  assert.ok(html.includes('hud-redesign.css?v='));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
@@ -1581,6 +1581,8 @@ const hudStart=source.indexOf('const hudPaths=');
 const hudEnd=source.indexOf('function updateHudVessels()',hudStart);
 assert.ok(hudStart>=0&&hudEnd>hudStart,'HUD source boundaries changed');
 const escapeLine=source.split('\n').find(line=>line.startsWith('const escapeHtml='));
+const sharedIconSource=fs.readFileSync(path.join(__dirname,'../combat-playback.js'),'utf8');
+vm.runInContext(sharedIconSource.slice(sharedIconSource.indexOf('export const hudPaths='),sharedIconSource.indexOf('// Presentation only:')).replace('export const hudPaths=','const sharedHudPaths='),sandbox);
 vm.runInContext(escapeLine+'\n'+source.slice(hudStart,hudEnd)+'\nthis.hudCard=hudCard;',sandbox);
 function renderArcTiles(battle,slot,role=slot,values={}){
  sandbox.state=battle;
@@ -1903,4 +1905,84 @@ test('redundant pilots panel is removed while mission actions and fleet status a
  for(const id of ['turn','fleetStatus','reset','copyBattleReport','swarmScenario'])assert.equal(html.split('id="'+id+'"').length-1,1);
  assert.doesNotMatch(source,/\$\('hostOrder'\)|\$\('guestOrder'\)|\$\('extraOrders'\)/);
  assert.match(source,/\$\('quickPhase'\)\.textContent/);
+});
+
+test('compact mission log hides dice and identifies weapons, callsigns and system icons',async()=>{
+ const {compactLogRow,fighterLabel,hudPaths}=await import('../combat-playback.js');
+ const row=compactLogRow('HOST2 LASER → GUEST2 2D6 4+5 VS 6 HIT [fire:host2>guest2#4]');
+ assert.deepEqual(row,{type:'shot',id:'4',actor:'GS-02',target:'DF-02',weapon:'LASER',hit:true});
+ assert.equal(fighterLabel('GS-02',{host2:'VIPER'}),'GS-02 · VIPER');
+ assert.equal(fighterLabel('DF-02',{guest2:'WRAITH'}),'DF-02 · WRAITH');
+ assert.equal(compactLogRow('KO-DAN DAMAGE RED 2 WHITE 4 → TABLE 2: E1,N'),null);
+ assert.equal(compactLogRow('DF-02 ENGINE +1 → 1/10; max movement 4 hexes.'),null);
+ const effect=compactLogRow('DF-02 DAMAGE RESULT: FUSELAGE 0 → 2 · ENGINE 0 → 1 · POWER 18 → 16 · GUNNER 1 → 2 · LASERS LOST 0 → 1 · STABILIZER 0 → 1 [impact:4]');
+ assert.equal(effect.id,row.id);assert.equal(effect.target,row.target);
+ assert.deepEqual(effect.effects.map(e=>e.icon),['hull','engine','power','crew','laser','gyro']);
+ assert.ok(effect.effects.every(e=>hudPaths[e.icon]));
+ assert.equal(compactLogRow('GS-01 MISSILE → SW-01: 3+4 VS 5 HIT [fire:GS-01>SW-01#7]').weapon,'PHOTON MISSILE');
+ assert.equal(compactLogRow('GUEST ASTEROID HEX 4,6: 2D6 4+5=9 VS 6 COLLISION').text.includes('2D6'),false);
+});
+
+test('online and offline attack attribution survives deferred fire, splash and swarm destruction',async()=>{
+ const {compactLogRow}=await import('../combat-playback.js');
+ const local=await import('../local-combat-engine.js');
+ for(const engine of [c,local])for(const mode of ['duel','doubles','swarm']){
+  const battle=mode==='duel'?engine.initial(false):mode==='doubles'?engine.initialDoubles(false):engine.initialSwarm(false);
+  Object.assign(battle.ships.host,{q:8,r:6,d:0});
+  Object.assign(battle.ships.guest,{q:9,r:6,d:3});
+  if(mode==='doubles'){Object.assign(battle.ships.host2,{q:8,r:7,d:0});Object.assign(battle.ships.guest2,{q:9,r:7,d:3});}
+  if(mode==='swarm'){
+   for(const [id,ship] of Object.entries(battle.fleet))if(id!=='SW-01')ship.dead=true;
+   Object.assign(battle.fleet['SW-01'],{q:9,r:6,d:3});
+  }
+  const order=Object.fromEntries(Object.keys(battle.ships).map(slot=>[slot,{plan:'',fire:'laser+particle+missile',arc:0}]));
+  let linked=0;
+  for(let turn=1;turn<=10;turn++){
+   battle.turn=turn;
+   const next=engine.apply(battle,order,'fire'),events=next.lastVolley.events;
+   const rows=events.map(compactLogRow),shots=new Map(rows.filter(r=>r?.type==='shot').map(r=>[r.id,r]));
+   for(const shot of next.lastVolley.shots){
+    const display=rows[shot.eventIndex];assert.equal(display.type,'shot');assert.equal(display.hit,shot.hit);
+    assert.ok(display.actor&&display.target);
+   }
+   for(const [i,row] of rows.entries())if(row?.type==='damage'&&row.id!==undefined){
+    linked++;assert.equal(shots.get(row.id)?.hit,true,mode+' linked to successful shot');
+    assert.ok(i>Number(row.id),mode+' damage after originating shot');
+    if(!row.effects.some(e=>e.icon==='asteroid'))assert.ok(i>Math.max(...next.lastVolley.shots.map(s=>s.eventIndex)),mode+' simultaneous damage deferred until volley ends');
+    assert.ok(next.log.includes(events[i]),'current turn keeps all linked effects');
+   }
+  }
+  assert.ok(linked>0,mode+' must produce linked effects');
+ }
+});
+
+test('live compact renderer groups each damage effect under the correct shot and keeps teams distinct',async()=>{
+ const {renderCombatLog,compactCombatReport}=await import('../combat-playback.js');
+ // A small DOM fixture exercises actual renderer nesting without browser dependencies.
+ class Node{
+  constructor(tag){this.tag=tag;this.children=[];this.className='';this.textContent='';}
+  append(...nodes){this.children.push(...nodes)}
+  replaceChildren(...nodes){this.children=nodes}
+  setAttribute(k,v){if(k==='class')this.className=v}
+ }
+ const previous=global.document;
+ global.document={createElement:t=>new Node(t),createElementNS:(_,t)=>new Node(t),createTextNode:t=>({textContent:t,children:[]})};
+ try{
+  const el=new Node('div');
+  const lines=['TURN 1','HOST LASER 1 2D6 4+4 VS 5 HIT [fire:host>guest#1]','GUEST LASER 1 2D6 3+3 VS 5 HIT [fire:guest>host#2]','GS-01 DAMAGE RESULT: POWER 20 → 18 [impact:2]','DF-01 DAMAGE RESULT: ENGINE 0 → 1 [impact:1]'];
+  const names={host:'VIPER',guest:'WRAITH'};
+  renderCombatLog(el,lines,x=>x,names);
+  const report=compactCombatReport(lines,names);
+  assert.doesNotMatch(report,/2D6|\[impact:|\[fire:/);
+  assert.match(report,/LASER 1 · HIT\n  DF-01 · WRAITH · ENGINE 0 → 1/);
+  const attacks=el.children.filter(x=>x.className.includes('log-attack'));
+  assert.equal(attacks.length,2);
+  const damage=attacks.map(a=>a.children.find(x=>x.className.includes('log-impact')));
+  assert.equal(damage[0].children[0].textContent,'DF-01 · WRAITH');
+  assert.equal(damage[1].children[0].textContent,'GS-01 · VIPER');
+  assert.match(damage[0].children[0].className,/log-deck/);
+  assert.match(damage[1].children[0].className,/log-gunstar/);
+  assert.equal(damage[0].children[1].children[1].textContent,'ENGINE 0 → 1');
+  assert.equal(damage[1].children[1].children[1].textContent,'POWER 20 → 18');
+ }finally{global.document=previous}
 });
