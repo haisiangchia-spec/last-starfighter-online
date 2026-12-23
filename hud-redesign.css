@@ -237,3 +237,12 @@ small{color:var(--muted)!important}
 .hud-detail-line.damaged span,.hud-detail-line.damaged strong{color:#ffd09a}
 .hud-vessel.enemy .hud-detail-line{background:#30252e}
 .hud-vessel.enemy .hud-detail-line.damaged{background:#432b26}
+
+/* Select friendly or opposing ship in secondary tactical status card. */
+#hudDuel .hud-own,#hudDuel .hud-inspected{min-width:0;display:grid;gap:10px}
+#hudDuel .hud-ship-picker{display:grid;gap:6px;padding:0 2px}
+#hudDuel .hud-ship-picker label{font:700 10px/1.4 var(--font-display);letter-spacing:.08em;color:var(--muted)}
+#hudDuel .hud-ship-picker select{width:100%;min-height:42px;padding:9px 12px;font-size:12px!important;background:#13283a!important}
+#hudDuel .hud-vessel.friendly{border-color:rgba(0,229,255,.36);background:linear-gradient(145deg,#102f3c,#111c2b)}
+#hudDuel .hud-vessel.friendly .hud-stat{background:#173344}
+#hudDuel .hud-vessel.friendly .vessel-id{color:#82e9fa}
