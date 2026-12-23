@@ -1222,7 +1222,8 @@ test('multiplayer lobby hides entry forms after joining and uses live team roste
  assert.match(controller,/onSnapshot\(doc\(db,'rooms',room\)/);
  assert.match(controller,/renderRoster\('hostState'/);
  assert.match(controller,/renderRoster\('guestState'/);
- assert.match(controller,/const preferred=h<g\?'host':g<h\?'guest'/);
+ assert.doesNotMatch(controller,/const preferred=h<g/);
+ assert.match(controller,/function openShipChoice\(request,roomData=null\)/);
  assert.match(controller,/const balanced=r=>launchBlockers\(r\)\.length===0/);
  assert.match(controller,/autoReadyPending/);
  assert.match(controller,/\[role\+'Ready'\]:true/);
@@ -1331,4 +1332,20 @@ test('AI launch waits for confirmed server readiness and never signs in twice co
  assert.match(lobby,/!snap\.metadata\?\.fromCache/);
  assert.match(lobby,/launchWatchdog=setTimeout/);
  assert.match(battle,/auth\.currentUser\|\|\(await signInAnonymously\(auth\)\)\.user/);
+});
+
+test('pilot selects Gunstar or Deck Fighter before creating or joining room',()=>{
+ const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
+ const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+ for(const id of ['shipChoiceDialog','chooseGunstar','chooseDeckFighter','cancelShipChoice','gunstarAvailability','deckAvailability'])assert.match(html,new RegExp('id="'+id+'"'));
+ assert.match(lobby,/openShipChoice\(\{mode:'create',name\}\)/);
+ assert.match(lobby,/openShipChoice\(\{mode:'join',code,name\},r\)/);
+ assert.match(lobby,/function availableSlot\(r,side\)/);
+ assert.match(lobby,/if\(!available\)throw Error/);
+ assert.match(lobby,/const available=availableSlot\(data,side\)/);
+ assert.match(lobby,/tx\.update\(ref,\{\[field\]:uid,\[available\+'Name'\]:name\}\)/);
+ assert.match(lobby,/\$\('chooseGunstar'\)\.disabled=count>=2/);
+ assert.match(lobby,/\$\('shipChoiceDialog'\)\.showModal\(\)/);
+ assert.match(lobby,/\$\('shipChoiceDialog'\)\.addEventListener\('cancel'/);
+ assert.doesNotMatch(lobby,/const preferred=h<g/);
 });
