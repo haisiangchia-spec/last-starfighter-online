@@ -1,4 +1,4 @@
-import {runFirePlayback,createLiveLog,renderCombatLog,unlockCombatAudio,playCombatSound} from './combat-playback.js?v=1';
+import {runFirePlayback,createLiveLog,renderCombatLog,normalizeCombatLog,unlockCombatAudio,playCombatSound} from './combat-playback.js?v=2';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInAnonymously,connectAuthEmulator} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getFirestore,connectFirestoreEmulator,doc,getDoc,setDoc,updateDoc,writeBatch,onSnapshot,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
@@ -266,6 +266,31 @@ function damageEffects(ship,before,side,events){
 }
 function damageShip(ship,kind,turn,side,events,collisionTable=null){const before={...ship};const salt=teamSide(side)==='host'?19:47;const red=roll(turn*1009+salt),white=roll(turn*3001+salt),table=collisionTable??Math.max(1,Math.min(6,red+(kind==='particle'?1:kind==='missile'?-1:0))),code=damageRows[table-1][white-1];events.push(`${teamSide(side)==='host'?'STAR LEAGUE':'KO-DAN'} DAMAGE ${collisionTable?'COLLISION SPEED '+collisionTable:'RED '+red} WHITE ${white} → TABLE ${table}: ${code}`);for(const part of code.split(',')){const c=part[0],n=Number(part.slice(1))||1;if(c==='F')ship.hull=(ship.hull||0)+n;if(c==='E')ship.engine=(ship.engine||0)+n;if(c==='P'){ship.power=Math.max(0,(ship.power??20)-n);ship.powerPlantHitThisTurn=true}if(c==='T')ship.aim=(ship.aim||0)+1;if(c==='W'){const crew=teamSide(side)==='host'&&roll(turn*587+salt)>3?'gunner':'pilot';const previous=ship[crew]||0;ship[crew]=previous+1;crewInjuryCheck(ship,crew,previous,turn,salt,events,side)}if(c==='K'){const crew=teamSide(side)==='host'&&roll(turn*593+salt)>3?'gunner':'pilot';ship[crew]=6;if(crew==='pilot')ship.killedSpeed=ship.lastMove??0;ship[crew==='pilot'?'unconsciousPilot':'unconsciousGunner']=0}if(c==='D')ship.dead=true;if(c==='X'){const z=roll(turn*511+salt),maxLasers=teamSide(side)==='host'?2:3;if(z<=2){if((ship.laserLoss||0)<maxLasers)ship.laserLoss=(ship.laserLoss||0)+1;else events.push(side.toUpperCase()+' ALL LASER TURRETS ALREADY DESTROYED')}else if(z<=4){if(ship.particleLost)events.push(side.toUpperCase()+' PARTICLE CANNON ALREADY DESTROYED');ship.particleLost=true}else{if(ship.missileLost)events.push(side.toUpperCase()+' MISSILE RACK ALREADY DESTROYED');ship.missileLost=true}events.push(side.toUpperCase()+' WEAPON DESTRUCTION DIE '+z+' → '+(z<=2?'LASER':z<=4?'PARTICLE':'MISSILE'))}if(c==='L'){if(!ship.life)ship.life=6;else events.push(side.toUpperCase()+' REPEATED LIFE SUPPORT HIT · NO ADDITIONAL EFFECT')}if(c==='R')ship.nextRestrict=(ship.nextRestrict||0)+1;if(c==='S')ship.nextStabilizer=(ship.nextStabilizer||0)+1;if(c==='H')ship.nextHalf=(ship.nextHalf||0)+1;if(c==='N')ship.nextConstant=(ship.nextConstant||0)+1}ship.hp=Math.max(0,20-(ship.hull||0));if((ship.hull||0)>=20||(ship.engine||0)>=10)ship.dead=true;if(ship.dead)ship.hp=0;const name=side==='host'?'GS-01':side==='host2'?'GS-02':side==='guest2'?'DF-02':'DF-01';const changes=[['FUSELAGE','hull'],['ENGINE','engine'],['POWER','power'],['TARGETING','aim'],['PILOT','pilot'],['GUNNER','gunner'],['LASERS LOST','laserLoss'],['MISSILES','missiles']].filter(([,k])=>(ship[k]??0)!==(before[k]??0)).map(([label,k])=>label+' '+(before[k]??0)+' → '+(ship[k]??0));for(const [label,k] of [['PARTICLE CANNON','particleLost'],['MISSILE RACK','missileLost'],['DESTROYED','dead']])if(!!ship[k]!==!!before[k])changes.push(label+' '+(ship[k]?'YES':'NO'));for(const [label,k] of [['STEERING RESTRICTION','nextRestrict'],['STABILIZER','nextStabilizer'],['HALF SPEED','nextHalf'],['NO SPEED CHANGE','nextConstant'],['LIFE SUPPORT','life']])if((ship[k]??0)!==(before[k]??0))changes.push(label+' '+(before[k]??0)+' → '+(ship[k]??0));events.push(name+' DAMAGE RESULT: '+(changes.join(' · ')||'NO ADDITIONAL SYSTEM EFFECT'));damageEffects(ship,before,side,events);}
 
+function cleanTurnHeadings(lines){
+ const seen=new Set();
+ return lines.filter(line=>{
+  const match=/^TURN (\d+)(?: \/ .+)?$/.exec(line);
+  if(!match)return true;
+  if(seen.has(match[1]))return false;
+  seen.add(match[1]);return true;
+ });
+}
+function completedTurnLog(s,events,stage,winner,limit){
+ const previous=s.log||[];
+ let lines=[...events,...previous];
+ if(stage==='fire'&&previous[0]===events[0]){
+  // The movement snapshot already contains this turn's heading. Keep its
+  // movement entries ahead of the firing results and preserve older turns.
+  const marker=previous.indexOf('MOVEMENT COMPLETE · PILOTS MUST DECLARE WEAPON TARGETS');
+  const nextTurn=previous.findIndex((line,i)=>i>0&&/^TURN \d+(?: \/ .+)?$/.test(line)&&line!==events[0]);
+  const end=marker>=0&&(nextTurn<0||marker<nextTurn)?marker+1:nextTurn>=0?nextTurn:previous.length;
+  lines=[...previous.slice(0,end),...events.slice(1),...previous.slice(end)];
+ }
+ const log=cleanTurnHeadings(lines).slice(0,limit);
+ if(winner)log.unshift('BATTLE OVER: '+winner);
+ return log;
+}
+
 function targetingSnapshot(out,orders,events){
  // Movement and asteroid collisions can decide the match before target declaration.
  const defeated=side=>{
@@ -283,7 +308,7 @@ function targetingSnapshot(out,orders,events){
  out.phase='targeting';
  out.movementOrders=structuredClone(orders);
  out.submitted=Object.fromEntries(Object.keys(out.submitted).map(k=>[k,false]));
- out.log=[...events,'MOVEMENT COMPLETE · PILOTS MUST DECLARE WEAPON TARGETS',...(out.log||[])].slice(0,150);
+ out.log=cleanTurnHeadings([...events,'MOVEMENT COMPLETE · PILOTS MUST DECLARE WEAPON TARGETS',...(out.log||[])]).slice(0,150);
  return out;
 }
 const battleSlots=['host','guest','host2','guest2'];
@@ -455,7 +480,7 @@ function applyDoubles(s,orders,stage='full'){
  out.winner=defeated('host')&&defeated('guest')?'DRAW':defeated('host')?'KO-DAN':defeated('guest')?'STAR LEAGUE':null;
  out.lastVolley={turn:s.turn,shots,events:[...events]};out.turn++;out.phase=out.winner?'finished':'orders';
  out.submitted=Object.fromEntries(battleSlots.map(x=>[x,false]));
- out.log=[...events,...s.log].slice(0,120);if(out.winner)out.log.unshift('BATTLE OVER: '+out.winner);
+ out.log=completedTurnLog(s,events,stage,out.winner,120);
  return out;
 }
 
@@ -548,7 +573,7 @@ function apply(s,orders,stage='full'){
  const a=out.ships.host,b=out.ships.guest;
  out.winner=(a.dead||a.pilot>=6)&&(b.dead||b.pilot>=6)?'DRAW':a.dead||a.pilot>=6?'KO-DAN':b.dead||b.pilot>=6?'STAR LEAGUE':null;
  out.lastVolley={turn:s.turn,shots,events:[...events]};out.turn++;out.phase=out.winner?'finished':'orders';out.submitted={host:false,guest:false};
- out.log=[...events,...s.log].slice(0,90);if(out.winner)out.log.unshift(`BATTLE OVER: ${out.winner}`);
+ out.log=completedTurnLog(s,events,stage,out.winner,90);
  return out;
 }
 
@@ -748,7 +773,7 @@ function applySwarm(s,orders,stage='full'){
  const gunLost=gun.dead||gun.pilot>=6;
  out.winner=gunLost&&fleetGone?'DRAW':gunLost?'KO-DAN':fleetGone?'STAR LEAGUE':null;
  out.lastVolley={turn:s.turn,shots,events:[...events]};out.turn++;out.phase=out.winner?'finished':'orders';out.submitted={host:false,guest:false};
- out.log=[...(out.winner?['BATTLE OVER: '+out.winner]:[]),...events,...s.log].slice(0,150);
+ out.log=completedTurnLog(s,events,stage,out.winner,150);
  return out;
 }
 function arcAllowsSwarm(ship,enemy,arc){const relative=(facingToTarget(ship,enemy)-ship.d+6)%6;return ({0:[5,0,1],1:[0,1,2],5:[4,5,0],3:[2,3,4]})[arc]?.includes(relative)===true}
@@ -816,7 +841,7 @@ function beginFireReplay(before,after){
  $('quickTurn').textContent='TURN '+before.turn+' · RESOLVING FIRE';
  $('quickOpponent').textContent='WEAPON FIRE · RESOLVING';
  note('RESOLVING WEAPON FIRE · SEE MISSION LOG');
- const append=createLiveLog($('log'),before.log||[],line=>line.replaceAll('KO-DAN','DECK FIGHTER'));
+ const append=createLiveLog($('log'),before.log||[],line=>line.replaceAll('KO-DAN','DECK FIGHTER'),before.turn);
  visualEffects={shots:[],progress:0,before};draw();
  replay.cancel=runFirePlayback({before,after,onEvent:beat=>{
   append(beat);if(!beat.shot)return;
@@ -1221,7 +1246,7 @@ function render(){if(!state||!role)return;
 $('deckLaserArcs').hidden=teamSide(role)==='host';
 $('deckLaserArcs').style.display=teamSide(role)==='host'?'none':'grid';
 for(const k of ['laser','particle','missile'])$(k).disabled=swarmGuest||!!state.submitted[role]||!!state.winner;
-$('hostOrder').textContent=(pilotNames.host||'GS-01')+' · '+(state.submitted.host?'SEALED':'PLANNING');$('guestOrder').textContent=(pilotNames.guest||'DF-01')+' · '+(state.submitted.guest?'SEALED':'PLANNING');if(state.phase==='targeting')$('preview').textContent='FINAL HEX '+self.q+','+self.r+' · '+facingNames[self.d];else try{const p=$('plan').value.trim().toUpperCase();const preview=predict(self,p);$('preview').textContent=`END HEX ${preview.q},${preview.r} · ${facingNames[preview.d]}`}catch(e){$('preview').textContent='INVALID VECTOR: '+e.message}$('moveChips').innerHTML=[...$('plan').value.toUpperCase()].map((m,i)=>'<span class="chip">'+(i+1)+': '+({F:'↑ FWD',L:'↖ LEFT',R:'↗ RIGHT'}[m]||'?')+'</span>').join('');const both=allOrdersSubmitted(state),phaseKey=state.turn+':'+state.phase;if(both&&!locked&&!state.winner&&!resolutionError&&autoAttemptTurn!==phaseKey){autoAttemptTurn=phaseKey;setTimeout(()=>resolveTurn(),role==='host'?300:role==='host2'?700:2500)}const other=role==='host'?'guest':'host',otherName=doubles?'OTHER PILOTS':other==='host'?'GUNSTAR':'DECK FIGHTER',ownSubmitted=!!state.submitted[role],otherSubmitted=doubles?activeSlots(state).some(x=>x!==role&&state.submitted[x]):!!state.submitted[other];const pending=activeSlots(state).filter(x=>!state.submitted[x]);$('fleetStatus').hidden=!doubles;if(doubles){$('fleetStatus').innerHTML=battleSlots.map(slot=>{const sh=state.ships[slot],lost=sh.dead,disabled=!lost&&sh.pilot>=6,name=slot==='host'?'GS-01':slot==='host2'?'GS-02':slot==='guest'?'DF-01':'DF-02';return '<div class="fleet-ship '+(lost?'lost':disabled?'disabled':teamSide(slot)!==teamSide(role)?'enemy':'')+'"><span>'+name+' · '+escapeHtml(pilotNames[slot]||slot.toUpperCase())+(slot===role?' · YOU':'')+'</span><span>'+(lost?'DESTROYED':disabled?'PILOT KILLED · SHIP IN PLAY':sh.hp+'/20 HP')+'</span></div>'}).join('');}$('extraOrders').hidden=!doubles;if(doubles)$('extraOrders').textContent='PILOT 2 ORDERS · STAR LEAGUE '+(state.submitted.host2?'SEALED':'PENDING')+' / DECK FIGHTER '+(state.submitted.guest2?'SEALED':'PENDING');const orderMessage=resolutionError?'RESOLUTION FAILED: '+resolutionError+' · OPEN FIREBASE CONSOLE / FIRESTORE RULES':lastOrderError?'ORDER REJECTED: '+lastOrderError:state.winner?`BATTLE COMPLETE: ${state.winner}`:both?(state.phase==='targeting'?'ALL TARGETS LOCKED — resolving weapon fire.':'ALL PILOTS READY — executing movement.'):ownSubmitted?`✓ YOUR ORDERS LOCKED · ⏳ WAITING FOR ${doubles?pending.map(x=>x.toUpperCase()).join(', '):otherName} TO SUBMIT ORDERS`:otherSubmitted?`✓ ${otherName} HAS LOCKED ORDERS · YOUR ORDERS STILL PENDING`:(state.phase==='targeting'?'MOVEMENT COMPLETE — ASSIGN TARGETS AND CONFIRM.':'BOTH PILOTS ARE PLANNING — submit your orders when ready.');note(orderMessage);$('submit').textContent=ownSubmitted?'ORDERS LOCKED · WAITING':state.phase==='targeting'?'LOCK WEAPON TARGETS':'COMMIT MOVEMENT';$('submit').setAttribute('aria-label',orderMessage);$('submit').disabled=locked||!!state.winner||state.submitted[role];$('reset').disabled=locked;$('targetShipWrap').hidden=true;renderTargetChoices();renderPhaseGuide();updateHudVessels();if(state.phase==='targeting'&&both&&!resolutionError)openFiringLog();else if(state.phase==='targeting'&&resolutionError)$('fireControlSection').open=true;$('moveSubmit').disabled=$('submit').disabled;$('moveSubmit').textContent=state.submitted[role]?'✓ ORDERS SEALED':'✓ COMMIT MOVEMENT';draw()}
+$('hostOrder').textContent=(pilotNames.host||'GS-01')+' · '+(state.submitted.host?'SEALED':'PLANNING');$('guestOrder').textContent=(pilotNames.guest||'DF-01')+' · '+(state.submitted.guest?'SEALED':'PLANNING');if(state.phase==='targeting')$('preview').textContent='FINAL HEX '+self.q+','+self.r+' · '+facingNames[self.d];else try{const p=$('plan').value.trim().toUpperCase();const preview=predict(self,p);$('preview').textContent=`END HEX ${preview.q},${preview.r} · ${facingNames[preview.d]}`}catch(e){$('preview').textContent='INVALID VECTOR: '+e.message}$('moveChips').innerHTML=[...$('plan').value.toUpperCase()].map((m,i)=>'<span class="chip">'+(i+1)+': '+({F:'↑ FWD',L:'↖ LEFT',R:'↗ RIGHT'}[m]||'?')+'</span>').join('');const both=allOrdersSubmitted(state),phaseKey=state.turn+':'+state.phase;if(both&&!locked&&!state.winner&&!resolutionError&&autoAttemptTurn!==phaseKey){autoAttemptTurn=phaseKey;setTimeout(()=>resolveTurn(),role==='host'?300:role==='host2'?700:2500)}const other=role==='host'?'guest':'host',otherName=doubles?'OTHER PILOTS':other==='host'?'GUNSTAR':'DECK FIGHTER',ownSubmitted=!!state.submitted[role],otherSubmitted=doubles?activeSlots(state).some(x=>x!==role&&state.submitted[x]):!!state.submitted[other];const pending=activeSlots(state).filter(x=>!state.submitted[x]);$('fleetStatus').hidden=!doubles;if(doubles){$('fleetStatus').innerHTML=battleSlots.map(slot=>{const sh=state.ships[slot],lost=sh.dead,disabled=!lost&&sh.pilot>=6,name=slot==='host'?'GS-01':slot==='host2'?'GS-02':slot==='guest'?'DF-01':'DF-02';return '<div class="fleet-ship '+(lost?'lost':disabled?'disabled':teamSide(slot)!==teamSide(role)?'enemy':'')+'"><span>'+name+' · '+escapeHtml(pilotNames[slot]||slot.toUpperCase())+(slot===role?' · YOU':'')+'</span><span>'+(lost?'DESTROYED':disabled?'PILOT KILLED · SHIP IN PLAY':sh.hp+'/20 HP')+'</span></div>'}).join('');}$('extraOrders').hidden=!doubles;if(doubles)$('extraOrders').textContent='PILOT 2 ORDERS · STAR LEAGUE '+(state.submitted.host2?'SEALED':'PENDING')+' / DECK FIGHTER '+(state.submitted.guest2?'SEALED':'PENDING');const orderMessage=resolutionError?'RESOLUTION FAILED: '+resolutionError+' · OPEN FIREBASE CONSOLE / FIRESTORE RULES':lastOrderError?'ORDER REJECTED: '+lastOrderError:state.winner?`BATTLE COMPLETE: ${state.winner}`:both?(state.phase==='targeting'?'ALL TARGETS LOCKED — resolving weapon fire.':'ALL PILOTS READY — executing movement.'):ownSubmitted?`✓ YOUR ORDERS LOCKED · ⏳ WAITING FOR ${doubles?pending.map(x=>x.toUpperCase()).join(', '):otherName} TO SUBMIT ORDERS`:otherSubmitted?'':(state.phase==='targeting'?'MOVEMENT COMPLETE — ASSIGN TARGETS AND CONFIRM.':'BOTH PILOTS ARE PLANNING — submit your orders when ready.');note(orderMessage);$('submit').textContent=ownSubmitted?'ORDERS LOCKED · WAITING':state.phase==='targeting'?'LOCK WEAPON TARGETS':'COMMIT MOVEMENT';$('submit').setAttribute('aria-label',orderMessage||$('submit').textContent);$('submit').disabled=locked||!!state.winner||state.submitted[role];$('reset').disabled=locked;$('targetShipWrap').hidden=true;renderTargetChoices();renderPhaseGuide();updateHudVessels();if(state.phase==='targeting'&&both&&!resolutionError)openFiringLog();else if(state.phase==='targeting'&&resolutionError)$('fireControlSection').open=true;$('moveSubmit').disabled=$('submit').disabled;$('moveSubmit').textContent=state.submitted[role]?'✓ ORDERS SEALED':'✓ COMMIT MOVEMENT';draw()}
 $('moveSubmit').onclick=()=>$('submit').click();
 $('submit').onclick=async()=>{
  if(!state||locked||fireReplay||state.submitted[role]||state.winner)return;
@@ -1285,5 +1310,5 @@ for(const cmd of ['F','L','R'])$('add'+cmd).onclick=()=>{
 $('undoPlan').onclick=()=>{closeVectorKeyboard();$('plan').value=$('plan').value.slice(0,-1);refreshPreview()};
 $('clearPlan').onclick=()=>{closeVectorKeyboard();$('plan').value='';refreshPreview()};
 
-$('copyBattleReport').onclick=()=>{const report=(state?.log||[]).join('\n');if(navigator.clipboard?.writeText)navigator.clipboard.writeText(report).then(()=>note('Combat report copied.')).catch(e=>note('Copy failed: '+e.message));else note('Clipboard unavailable in this browser.')};
+$('copyBattleReport').onclick=()=>{const report=normalizeCombatLog(state?.log||[]).join('\n');if(navigator.clipboard?.writeText)navigator.clipboard.writeText(report).then(()=>note('Combat report copied.')).catch(e=>note('Copy failed: '+e.message));else note('Clipboard unavailable in this browser.')};
 onAuthStateChanged(auth,async u=>{if(!u){try{await signInAnonymously(auth)}catch(e){note(`AUTH ERROR: ${e.message}`)}return}uid=u.uid;try{await initialize()}catch(e){note(`INIT ERROR: ${e.message}`)}});

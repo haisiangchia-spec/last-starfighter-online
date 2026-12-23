@@ -277,3 +277,6 @@ small{color:var(--muted)!important}
 .combat-log-line.combat-log-hit{color:#aaffcb;border-left-color:#55cfa5}
 .combat-log-line.combat-log-miss{color:#91aaba}
 .combat-log-line.combat-log-phase{color:#ffc65b;font-weight:700}
+
+/* The map header already reports the opponent’s sealed orders. */
+#fireControlSection #status:empty{display:none!important}

@@ -1,4 +1,13 @@
 // Presentation only: authoritative combat outcomes remain in the battle state.
+export function normalizeCombatLog(lines){
+ const seen=new Set();
+ return lines.filter(line=>{
+  const match=/^TURN (\d+)(?: \/ .+)?$/.exec(line);
+  if(!match)return true;
+  if(seen.has(match[1]))return false;
+  seen.add(match[1]);return true;
+ });
+}
 export function firePlaybackEvents(before,after){
  const volley=after.lastVolley||{};
  let events=volley.events;
@@ -22,7 +31,8 @@ export function firePlaybackEvents(before,after){
   }
   if(index>=0)byEvent.set(index,shot);
  });
- const beats=events.map((line,i)=>({line,shot:byEvent.get(i)||null}));
+ const priorHeadings=new Set((before.log||[]).filter(line=>/^TURN \d+(?: \/ .+)?$/.test(line)));
+ const beats=events.map((line,i)=>({line,shot:byEvent.get(i)||null})).filter(beat=>!priorHeadings.has(beat.line));
  if(after.winner)beats.push({line:'BATTLE OVER: '+after.winner,shot:null});
  return beats;
 }
@@ -56,12 +66,18 @@ function logLine(line,format){
  row.textContent=format(line);return row;
 }
 export function renderCombatLog(el,lines,format=line=>line){
- el.replaceChildren(...lines.map(line=>logLine(line,format)));
+ el.replaceChildren(...normalizeCombatLog(lines).map(line=>logLine(line,format)));
 }
-export function createLiveLog(el,history,format=line=>line){
+export function createLiveLog(el,history,format=line=>line,turn=null){
  const active=document.createElement('div'),previous=document.createElement('div');
  active.className='live-combat-events';previous.className='previous-combat-events';
- renderCombatLog(previous,history,format);
+ const clean=normalizeCombatLog(history);
+ const heading=turn!==null&&new RegExp('^TURN '+turn+'(?: / .+)?$').test(clean[0]||'');
+ const marker=heading?clean.indexOf('MOVEMENT COMPLETE · PILOTS MUST DECLARE WEAPON TARGETS'):-1;
+ const next=heading?clean.findIndex((line,i)=>i>0&&/^TURN \d+(?: \/ .+)?$/.test(line)):-1;
+ const end=heading?(marker>=0&&(next<0||marker<next)?marker+1:next>=0?next:clean.length):0;
+ renderCombatLog(active,clean.slice(0,end),format);
+ renderCombatLog(previous,clean.slice(end),format);
  el.replaceChildren(active,previous);el.scrollTop=0;
  return beat=>{
   const line=logLine(beat.line,format);line.classList.add('live-combat-event');active.append(line);

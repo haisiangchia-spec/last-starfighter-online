@@ -183,7 +183,7 @@ test('original combat log effect labels are retained',()=>{
 test('sealed orders show a clear opponent-specific waiting indicator',()=>{
  const render=source.slice(source.indexOf('function render()'),source.indexOf("$('submit').onclick"));
  assert.ok(render.includes('WAITING FOR ${doubles?pending.map(x=>x.toUpperCase()).join(\', \'):otherName} TO SUBMIT ORDERS'));
- assert.ok(render.includes('HAS LOCKED ORDERS · YOUR ORDERS STILL PENDING'));
+ assert.ok(!render.includes('HAS LOCKED ORDERS · YOUR ORDERS STILL PENDING'));
  assert.ok(render.includes('ALL PILOTS READY — executing movement.'));
  assert.ok(render.includes('ALL TARGETS LOCKED — resolving weapon fire.'))
  assert.ok(render.includes("state.submitted[role]"));
@@ -1391,7 +1391,7 @@ test('map legend and zoom tools are collapsed by default directly below the map'
 test('battle links force a fresh multiplayer HUD page containing collapsed map controls',()=>{
  const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
- assert.ok(lobby.includes('online-battle.html?ui=active-computer-v1#room='));
+ assert.ok(lobby.includes('online-battle.html?ui=single-turn-log-v1#room='));
  assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
  assert.ok(html.includes('hud-redesign.css?v='));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
@@ -1711,4 +1711,46 @@ test('offline duel and swarm use the same active computer vector decisions',asyn
  const plans=local.activeFleet(swarm).map(([,ship])=>local.chooseComputerVector(ship,[swarm.ships.host],local.rocksFor(swarm),1));
  assert.ok(plans.filter(Boolean).length>=10);
  for(const [i,[,ship]] of local.activeFleet(swarm).entries())assert.doesNotThrow(()=>local.predict(ship,plans[i]));
+});
+
+test('movement and firing use one turn heading in all battle modes and preserve event order',async()=>{
+ const local=await import('../local-combat-engine.js'),online=computerAutomationFixture();
+ online.initialSwarm=c.initialSwarm;
+ for(const engine of [online,local]){
+  for(const mode of ['duel','doubles','swarm']){
+   let s=mode==='duel'?engine.initial(false):mode==='doubles'?engine.initialDoubles(false):engine.initialSwarm(false);
+   const heading=turn=>'TURN '+turn+(mode==='doubles'?' / 2v2':mode==='swarm'?' / 1v14 SWARM':'');
+   const orders=Object.fromEntries(Object.keys(s.ships).map(slot=>[slot,{plan:'',fire:'none',arc:0}]));
+   // Legacy duplicate headings must also disappear from the authoritative log.
+   s.log=['TURN 0','OLD FIRE EFFECT','TURN 0','OLD MOVE EFFECT'];
+   for(let turn=1;turn<=2;turn++){
+    const moved=engine.apply(s,orders,'move');
+    assert.equal(moved.phase,'targeting');
+    assert.equal(moved.log.filter(x=>x===heading(turn)).length,1);
+    const finished=engine.apply(moved,orders,'fire');
+    assert.equal(finished.log.filter(x=>x===heading(turn)).length,1);
+    const boundary=finished.log.indexOf('MOVEMENT COMPLETE · PILOTS MUST DECLARE WEAPON TARGETS');
+    const firing=finished.lastVolley.events.slice(1);
+    assert.ok(boundary>finished.log.indexOf(heading(turn)));
+    assert.deepEqual(Array.from(finished.log.slice(boundary+1,boundary+1+firing.length)),Array.from(firing));
+    assert.equal(finished.log.filter(x=>x==='TURN 0').length,1);
+    assert.ok(finished.log.includes('OLD FIRE EFFECT')&&finished.log.includes('OLD MOVE EFFECT'));
+    s=finished;
+   }
+  }
+ }
+});
+test('legacy duplicate turn titles are removed without removing repeated actual dice or movement events',async()=>{
+ const {normalizeCombatLog,firePlaybackEvents}=await import('../combat-playback.js');
+ const dice='LASER 2D6 4+4=8 VS 5: HIT',header='TURN 2';
+ assert.deepEqual(normalizeCombatLog([header,dice,header,dice,'TURN 1','TURN 1','VECTOR HOLD']),[header,dice,dice,'TURN 1','VECTOR HOLD']);
+ const shot={eventIndex:1,kind:'laser',hit:true};
+ const beats=firePlaybackEvents({log:[header,'VECTOR HOLD']},{lastVolley:{events:[header,dice],shots:[shot]}});
+ assert.equal(beats.length,1);assert.equal(beats[0].shot,shot);
+});
+test('opponent sealed status remains in map header; redundant fire control notice has no empty space',()=>{
+ const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
+ assert.match(source,/otherSubmitted\?'':/);
+ assert.match(source,/\$\('quickOpponent'\)\.textContent=opponentLabel/);
+ assert.match(css,/#fireControlSection #status:empty\{display:none!important\}/);
 });

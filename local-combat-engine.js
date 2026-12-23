@@ -279,6 +279,31 @@ function captureMovementTrace(trace,id,ship,step,eventLines){
  trace.maxSteps=Math.max(trace.maxSteps,step+1);
 }
 
+function cleanTurnHeadings(lines){
+ const seen=new Set();
+ return lines.filter(line=>{
+  const match=/^TURN (\d+)(?: \/ .+)?$/.exec(line);
+  if(!match)return true;
+  if(seen.has(match[1]))return false;
+  seen.add(match[1]);return true;
+ });
+}
+function completedTurnLog(s,events,stage,winner,limit){
+ const previous=s.log||[];
+ let lines=[...events,...previous];
+ if(stage==='fire'&&previous[0]===events[0]){
+  // The movement snapshot already contains this turn's heading. Keep its
+  // movement entries ahead of the firing results and preserve older turns.
+  const marker=previous.indexOf('MOVEMENT COMPLETE · PILOTS MUST DECLARE WEAPON TARGETS');
+  const nextTurn=previous.findIndex((line,i)=>i>0&&/^TURN \d+(?: \/ .+)?$/.test(line)&&line!==events[0]);
+  const end=marker>=0&&(nextTurn<0||marker<nextTurn)?marker+1:nextTurn>=0?nextTurn:previous.length;
+  lines=[...previous.slice(0,end),...events.slice(1),...previous.slice(end)];
+ }
+ const log=cleanTurnHeadings(lines).slice(0,limit);
+ if(winner)log.unshift('BATTLE OVER: '+winner);
+ return log;
+}
+
 function targetingSnapshot(out,orders,events){
  // Movement and asteroid collisions can decide the match before target declaration.
  const defeated=side=>{
@@ -296,7 +321,7 @@ function targetingSnapshot(out,orders,events){
  out.phase='targeting';
  out.movementOrders=structuredClone(orders);
  out.submitted=Object.fromEntries(Object.keys(out.submitted).map(k=>[k,false]));
- out.log=[...events,'MOVEMENT COMPLETE · PILOTS MUST DECLARE WEAPON TARGETS',...(out.log||[])].slice(0,150);
+ out.log=cleanTurnHeadings([...events,'MOVEMENT COMPLETE · PILOTS MUST DECLARE WEAPON TARGETS',...(out.log||[])]).slice(0,150);
  return out;
 }
 const battleSlots=['host','guest','host2','guest2'];
@@ -468,7 +493,7 @@ function applyDoubles(s,orders,stage='full'){
  out.winner=defeated('host')&&defeated('guest')?'DRAW':defeated('host')?'KO-DAN':defeated('guest')?'STAR LEAGUE':null;
  out.lastVolley={turn:s.turn,shots,events:[...events]};out.turn++;out.phase=out.winner?'finished':'orders';
  out.submitted=Object.fromEntries(battleSlots.map(x=>[x,false]));
- out.log=[...events,...s.log].slice(0,120);if(out.winner)out.log.unshift('BATTLE OVER: '+out.winner);
+ out.log=completedTurnLog(s,events,stage,out.winner,120);
  return out;
 }
 
@@ -562,7 +587,7 @@ function apply(s,orders,stage='full'){
  const a=out.ships.host,b=out.ships.guest;
  out.winner=(a.dead||a.pilot>=6)&&(b.dead||b.pilot>=6)?'DRAW':a.dead||a.pilot>=6?'KO-DAN':b.dead||b.pilot>=6?'STAR LEAGUE':null;
  out.lastVolley={turn:s.turn,shots,events:[...events]};out.turn++;out.phase=out.winner?'finished':'orders';out.submitted={host:false,guest:false};
- out.log=[...events,...s.log].slice(0,90);if(out.winner)out.log.unshift(`BATTLE OVER: ${out.winner}`);
+ out.log=completedTurnLog(s,events,stage,out.winner,90);
  return out;
 }
 
@@ -761,7 +786,7 @@ function applySwarm(s,orders,stage='full'){
  const gunLost=gun.dead||gun.pilot>=6;
  out.winner=gunLost&&fleetGone?'DRAW':gunLost?'KO-DAN':fleetGone?'STAR LEAGUE':null;
  out.lastVolley={turn:s.turn,shots,events:[...events]};out.turn++;out.phase=out.winner?'finished':'orders';out.submitted={host:false,guest:false};
- out.log=[...(out.winner?['BATTLE OVER: '+out.winner]:[]),...events,...s.log].slice(0,150);
+ out.log=completedTurnLog(s,events,stage,out.winner,150);
  return out;
 }
 function arcAllowsSwarm(ship,enemy,arc){const relative=(facingToTarget(ship,enemy)-ship.d+6)%6;return ({0:[5,0,1],1:[0,1,2],5:[4,5,0],3:[2,3,4]})[arc]?.includes(relative)===true}
