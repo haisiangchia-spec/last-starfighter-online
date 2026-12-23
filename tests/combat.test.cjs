@@ -1422,3 +1422,19 @@ test('multiplayer panels share accordion styling and two primary sections open b
   assert.equal(html.split('id="'+id+'"').length-1,1,'Duplicate or missing control '+id);
  }
 });
+
+test('flight command omits redundant plotting banner, zero-step status and nominal damage text',()=>{
+ const page=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ const battle=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
+ assert.doesNotMatch(page,/MOVEMENT CAPABILITY · AFTER DAMAGE/);
+ assert.doesNotMatch(page,/id="movementRemaining"/);
+ assert.match(page,/<div class="phase-bar" role="status" hidden>/);
+ assert.match(page,/id="allowedMoves"/);
+ assert.match(page,/id="allowedTurns"/);
+ assert.doesNotMatch(battle,/\$\('movementRemaining'\)/);
+ assert.doesNotMatch(battle,/Movement systems nominal — no damage restrictions/);
+ assert.doesNotMatch(battle,/<span class="muted">HOLD POSITION<\/span>/);
+ assert.match(css,/#movementRestrictions:empty/);
+ assert.match(page,/id="moveSubmit"/);
+});
