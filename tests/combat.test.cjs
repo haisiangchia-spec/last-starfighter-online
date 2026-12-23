@@ -1392,3 +1392,14 @@ test('battle links force a fresh multiplayer HUD page containing collapsed map c
  assert.ok(html.includes('hud-redesign.css?v=5'));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
 });
+
+test('multiplayer map removes redundant text and defaults to three zoom-in steps',()=>{
+ const page=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ const source=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ for(const id of ['mapHud','asteroidSync','heading','range','target'])assert.doesNotMatch(page,new RegExp('id="'+id+'"'));
+ for(const label of ['SECTOR 01','ASTEROID FIELD ACTIVE','TARGET RANGE','FIRING SOLUTION'])assert.doesNotMatch(page,new RegExp(label));
+ assert.match(source,/mapZoom=1\.45,inspectedSide/);
+ assert.match(source,/\$\('center'\)\.onclick=\(\)=>\{mapZoom=1\.45;draw\(\)\}/);
+ assert.doesNotMatch(source,/\$\('asteroidSync'\)|\$\('heading'\)|\$\('range'\)|\$\('target'\)/);
+ assert.match(page,/id="mapToolsDetails"/);
+});
