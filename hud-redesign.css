@@ -263,3 +263,8 @@ small{color:var(--muted)!important}
 #hudDuel .hud-vessel.enemy .hud-tile.ok{background:#2b2a35}
 #hudDuel .hud-position{margin-top:6px}
 @media(max-width:430px){#hudDuel .hud-tile-grid{grid-template-columns:repeat(3,minmax(0,1fr))}#hudDuel .hud-tile{min-height:94px;padding:7px 3px}}
+
+/* A destroyed ship cannot use otherwise intact equipment. Keep numbers
+   visible for post-battle inspection, but never imply that it can fire. */
+#hudDuel .hud-vessel.destroyed{border-color:#ed5361}
+#hudDuel .hud-vessel.destroyed .hud-tile{border-color:#ed5361!important;background:#481e29!important;color:#ff9ca7!important}
