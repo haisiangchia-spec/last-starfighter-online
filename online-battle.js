@@ -800,8 +800,12 @@ async function initializeComputerPilot(roomData){
     connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
     connectFirestoreEmulator(db,'127.0.0.1',8080);
    }
-   const credential=await signInAnonymously(auth);
-   const slot=battleSlots.find(x=>roomData[x==='host'?'hostUid':x==='guest'?'guestUid':x+'Uid']===credential.user.uid);
+   // Restore the same named-app anonymous identity that joined in the lobby.
+   // Signing in again unconditionally may replace the stored CPU UID and
+   // leave the battle waiting for an opponent that can no longer submit.
+   if(typeof auth.authStateReady==='function')await auth.authStateReady();
+   const user=auth.currentUser||(await signInAnonymously(auth)).user;
+   const slot=battleSlots.find(x=>roomData[x==='host'?'hostUid':x==='guest'?'guestUid':x+'Uid']===user.uid);
    if(slot)computerPilots.push({slot,auth,db});
   }catch(err){console.warn('Computer pilot '+(i+1)+' unavailable',err)}
  }
