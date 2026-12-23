@@ -1387,8 +1387,8 @@ test('map legend and zoom tools are collapsed by default directly below the map'
 test('battle links force a fresh multiplayer HUD page containing collapsed map controls',()=>{
  const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
- assert.match(lobby,/online-battle\\.html\\?ui=map-tools-accordion-v2#room=/);
- assert.match(html,/<details id="mapToolsDetails" class="map-tools-accordion"/);
- assert.match(html,/hud-redesign\\.css\\?v=5/);
- assert.doesNotMatch(html,/<details id="mapToolsDetails"[^>]*\\sopen/);
+ assert.ok(lobby.includes('online-battle.html?ui=map-tools-accordion-v2#room='));
+ assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
+ assert.ok(html.includes('hud-redesign.css?v=5'));
+ assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
 });
