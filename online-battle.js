@@ -1112,11 +1112,11 @@ function hudCard(slot,ship,isEnemy,isFriendly=false){
   ['particle',ship.particleLost?'OFF':'ON','PARTICLE',ship.particleLost?'DESTROYED':'OPERATIONAL',ship.particleLost?'offline':'ok'],
   ['missile',ship.missileLost?'OFF':String(ammo),'PHOTON',ship.missileLost?'RACK DESTROYED':'MISSILES REMAIN',ship.missileLost?'offline':ammo===0?'caution':'ok'],
   ...(gun?[
-   ['arc',chosenArc,'L1+L2 ARC','SHARED LASER ARC',lasers===0?'offline':lostChannels?'damaged':'ok']
+   ['arc',chosenArc,'LASER ARC',lasers+'/2 MOUNTS ACTIVE',lasers===0?'offline':lasers<2||lostChannels?'damaged':'ok']
   ]:[
-   ['arc',portArc,'L1 ARC','FWD / PORT',ship.laserLoss>=1?'offline':lostChannels?'damaged':'ok'],
-   ['arc',starboardArc,'L2 ARC','FWD / STBD',ship.laserLoss>=2?'offline':lostChannels?'damaged':'ok'],
-   ['arc','AFT','L3 ARC','FIXED REAR',ship.laserLoss>=3?'offline':lostChannels?'damaged':'ok']
+   ['arc',portArc,'L1 ARC','FWD / PORT',lasers<1?'offline':lostChannels?'damaged':'ok'],
+   ['arc',starboardArc,'L2 ARC','FWD / STBD',lasers<2?'offline':lostChannels?'damaged':'ok'],
+   ['arc','AFT','L3 ARC','FIXED REAR',lasers<3?'offline':lostChannels?'damaged':'ok']
   ]),
   ['channel',channels+'/3','CHANNELS',lostChannels?lostChannels+' LOST':'POWERED GROUPS',channels<3?'damaged':'ok'],
   ['aim','+'+aimPenalty,'TARGET','TO ATTACK ROLL',aimPenalty?'damaged':'ok']
@@ -1129,7 +1129,7 @@ function hudCard(slot,ship,isEnemy,isFriendly=false){
   ['clock',pending.join(' / ')||'NONE','NEXT TURN',pending.length?'PENDING DAMAGE':'NO PENDING EFFECTS',pending.length?'damaged':'ok'],
   ['asteroid',(ship.asteroidChecks||0)+' / '+(ship.asteroidImpacts||0),'ASTEROIDS','CHECKS / IMPACTS',(ship.asteroidImpacts||0)>0?'damaged':'ok']
  ];
- return '<article class="hud-vessel'+(isEnemy?' enemy':isFriendly?' friendly':'')+'" aria-label="'+(isEnemy?'Enemy':isFriendly?'Friendly':'Your')+' ship '+hudShipName(slot)+'">'+
+ return '<article class="hud-vessel'+(isEnemy?' enemy':isFriendly?' friendly':'')+(ship.dead?' destroyed':'')+'" aria-label="'+(isEnemy?'Enemy':isFriendly?'Friendly':'Your')+' ship '+hudShipName(slot)+'">'+
   '<div class="vessel-name"><span class="vessel-id">'+(isEnemy?'◈ ':'◇ ')+hudShipName(slot)+'</span><small>'+(isEnemy?'ENEMY':isFriendly?'ALLY':'YOU')+'</small></div>'+
   '<div class="hud-statusrow hud-position">'+hudIcon('pilot')+'<span class="hud-small">HEX '+ship.q+','+ship.r+' · HDG '+facingNames[ship.d??0]+'</span></div>'+
   hudGroup('CORE',core)+hudGroup('VECTOR / MOVEMENT',movement)+hudGroup('WEAPONS / FIRE ARCS',weapons)+hudGroup('CREW / SURVIVAL',crew)+
