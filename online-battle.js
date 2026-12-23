@@ -909,8 +909,10 @@ function updateMovementGuidance(){
  if(!state||!role)return;
  const ship=isSwarm(state)&&role==='guest'?(state.fleet?.[selectedSwarm]||state.ships.guest):state.ships[role];
  const plan=$('plan').value.trim().toUpperCase(),maximum=moveLimit(ship),turns=turnLimit(ship);
- $('allowedMoves').textContent=maximum+' / '+(ship.type==='swarm'?3:5);
- $('allowedTurns').textContent=ship.stabilizer?'RANDOM':turns+' / 3';
+ const plannedSteps=plan.length;
+ const plannedTurns=[...plan].filter(x=>x==='L'||x==='R').length;
+ $('allowedMoves').textContent=Math.max(0,maximum-plannedSteps)+' / '+maximum;
+ $('allowedTurns').textContent=ship.stabilizer?'RANDOM':Math.max(0,turns-plannedTurns)+' / '+turns;
  const warnings=movementWarnings(ship);
  const warningEl=$('movementRestrictions');
  warningEl.replaceChildren();
@@ -1129,9 +1131,14 @@ $('map').onclick=e=>{if(!state||isSwarm(state))return;const bounds=$('map').getB
 function refreshPreview(){if($('plan').value.length)rechargeQueued=false;if(state&&!animation)draw();$('moveChips').innerHTML=[...$('plan').value.toUpperCase()].map((m,i)=>'<span class="chip">'+(i+1)+': '+({F:'↑ FWD',L:'↖ LEFT',R:'↗ RIGHT'}[m]||'?')+'</span>').join('')||'<span class="muted">HOLD POSITION</span>';if(!state||!role)return;const self=isSwarm(state)&&role==='guest'?(state.fleet?.[selectedSwarm]||state.ships.guest):state.ships[role];try{const p=$('plan').value.toUpperCase();const v=predict(self,p);$('preview').textContent='END HEX '+v.q+','+v.r+' · '+facingNames[v.d]+(self.stabilizer?' · HEADING MAY VARY':'')}catch(e){$('preview').textContent='INVALID VECTOR: '+e.message}updateMovementGuidance()}
 $('plan').addEventListener('input',refreshPreview);
 $('targetShip').addEventListener('change',()=>{if(state)render()});
-for(const cmd of ['F','L','R'])$('add'+cmd).onclick=()=>{if($('add'+cmd).disabled||!state||state.phase!=='orders')return;$('plan').value+=cmd;refreshPreview();$('plan').focus()};
-$('undoPlan').onclick=()=>{$('plan').value=$('plan').value.slice(0,-1);refreshPreview()};
-$('clearPlan').onclick=()=>{$('plan').value='';refreshPreview()};
+function closeVectorKeyboard(){if(document.activeElement===$('plan'))$('plan').blur()}
+for(const cmd of ['F','L','R'])$('add'+cmd).onclick=()=>{
+ if($('add'+cmd).disabled||!state||state.phase!=='orders')return;
+ closeVectorKeyboard();
+ $('plan').value+=cmd;refreshPreview();
+};
+$('undoPlan').onclick=()=>{closeVectorKeyboard();$('plan').value=$('plan').value.slice(0,-1);refreshPreview()};
+$('clearPlan').onclick=()=>{closeVectorKeyboard();$('plan').value='';refreshPreview()};
 
 $('copyBattleReport').onclick=()=>{const report=(state?.log||[]).join('\n');if(navigator.clipboard?.writeText)navigator.clipboard.writeText(report).then(()=>note('Combat report copied.')).catch(e=>note('Copy failed: '+e.message));else note('Clipboard unavailable in this browser.')};
 onAuthStateChanged(auth,async u=>{if(!u){try{await signInAnonymously(auth)}catch(e){note(`AUTH ERROR: ${e.message}`)}return}uid=u.uid;try{await initialize()}catch(e){note(`INIT ERROR: ${e.message}`)}});
