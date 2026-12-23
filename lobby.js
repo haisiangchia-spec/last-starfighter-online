@@ -26,10 +26,12 @@ function randomCode(){const b=new Uint8Array(8);crypto.getRandomValues(b);return
 function notice(msg){$('notice').textContent=msg}
 function error(e){console.error(e);notice('ERROR: '+(e?.message||String(e)))}
 const slots=['host','guest','host2','guest2'];
+const autoReadyPending=new Set();
+const slotReady=(r,slot)=>!!r[slot+'Ready'];
 const slotUid=(r,slot)=>r[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid'];
 const sideOf=slot=>slot.startsWith('host')?'STAR LEAGUE · GUNSTAR':'DECK FIGHTER';
 const team=(r,side)=>slots.filter(slot=>slot.startsWith(side)&&!!slotUid(r,slot));
-const launchBlockers=r=>{const h=team(r,'host'),g=team(r,'guest'),missing=[];if(!h.length||!g.length||h.length!==g.length)missing.push('TEAMS MUST BE EVEN · '+h.length+' vs '+g.length);if(r.scenario==='swarm')missing.push('SWARM IS NOT A MULTIPLAYER MODE');return missing};
+const launchBlockers=r=>{const h=team(r,'host'),g=team(r,'guest'),missing=[];if(!h.length||!g.length||h.length!==g.length)missing.push('TEAMS MUST BE EVEN · '+h.length+' vs '+g.length);if(r.scenario==='swarm')missing.push('SWARM IS NOT A MULTIPLAYER MODE');if(h.length===g.length&&h.length>0&&![...h,...g].every(slot=>slotReady(r,slot)))missing.push('CONNECTING PILOTS');return missing};
 const balanced=r=>launchBlockers(r).length===0;
 function showJoinedPanels(joined){
  $('pilotPanel').hidden=joined;
@@ -73,6 +75,17 @@ function subscribe(code){unsubscribe?.();room=code;unsubscribe=onSnapshot(doc(db
  const data=snap.data();role=slots.find(slot=>slotUid(data,slot)===uid);
  if(!role){notice('You are not a member of this room.');return}
  show(data);notice('Connected to room '+room+'. Lobby updates are live.');
+ // Existing Firestore rules require ready flags; satisfy them invisibly on behalf
+ // of each connected pilot. This is NOT a manual readiness step.
+ if(!slotReady(data,role)){
+  const key=code+':'+role;
+  if(!autoReadyPending.has(key)){
+   autoReadyPending.add(key);
+   updateDoc(doc(db,'rooms',code),{[role+'Ready']:true})
+    .catch(err=>notice('Connecting pilot to battle: '+(err?.message||String(err))))
+    .finally(()=>autoReadyPending.delete(key));
+  }
+ }
 },error)}
 async function createRoom(){if(!uid)return;
  let name;try{name=pilotName()}catch(e){notice(e.message);return}
@@ -80,7 +93,7 @@ async function createRoom(){if(!uid)return;
   $('create').disabled=true;
   let code;for(let i=0;i<8;i++){code=randomCode();if(!(await getDoc(doc(db,'rooms',code))).exists())break}
   const firstSide=coinFlip()?'host':'guest';
-  const data={ownerUid:uid,hostUid:firstSide==='host'?uid:null,guestUid:firstSide==='guest'?uid:null,host2Uid:null,guest2Uid:null,hostName:firstSide==='host'?name:null,guestName:firstSide==='guest'?name:null,host2Name:null,guest2Name:null,createdAt:serverTimestamp(),scenario:'duel',asteroids:true,seed:randomSeed()};
+  const data={ownerUid:uid,hostUid:firstSide==='host'?uid:null,guestUid:firstSide==='guest'?uid:null,host2Uid:null,guest2Uid:null,hostName:firstSide==='host'?name:null,guestName:firstSide==='guest'?name:null,host2Name:null,guest2Name:null,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false,createdAt:serverTimestamp(),scenario:'duel',asteroids:true,seed:randomSeed()};
   await setDoc(doc(db,'rooms',code),data);
   localStorage.setItem('starfighterPilotName',name);
   subscribe(code);history.replaceState(null,'','#room='+code);
@@ -114,7 +127,7 @@ async function saveScenario(){
  try{
   const asteroid=$('lobbyAsteroids').checked,scenario='duel',seed=Number($('battleSeed').value);
   if(!Number.isSafeInteger(seed)||seed<1||seed>4294967295)throw Error('Seed must be a whole number between 1 and 4294967295.');
-  await updateDoc(doc(db,'rooms',room),{scenario,asteroids:asteroid,seed});
+  await updateDoc(doc(db,'rooms',room),{scenario,asteroids:asteroid,seed,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false});
   notice('SAVED: '+(asteroid?'ASTEROID FIELD ENABLED':'CLEAR SPACE')+' · SEED '+seed+'. Teams are checked automatically.');
  }catch(e){error(e);$('lobbyAsteroids').checked=!!current.asteroids;$('battleSeed').value=String(currentSeed(current))}
  finally{button.disabled=false}
