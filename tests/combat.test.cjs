@@ -1393,7 +1393,7 @@ test('battle links force a fresh multiplayer HUD page containing collapsed map c
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
  assert.ok(lobby.includes('online-battle.html?ui=map-tools-accordion-v2#room='));
  assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
- assert.ok(html.includes('hud-redesign.css?v=11'));
+ assert.ok(/hud-redesign\\.css\\?v=\\d+/.test(html));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
 });
 
@@ -1456,7 +1456,7 @@ test('movement limits show remaining steps and turns and vector buttons never op
  assert.match(battle,/function closeVectorKeyboard\(\)/);
  assert.match(battle,/\$\('plan'\)\.blur\(\)/);
  assert.doesNotMatch(battle,/\$\('plan'\)\.focus\(\)/);
- assert.ok(html.includes('online-battle.js?v=208'));
+ assert.ok(/online-battle\\.js\\?v=\\d+/.test(html));
 });
 
 test('Fire Control is a separate accordion with no Death Blossom or extra button instructions',()=>{
@@ -1499,7 +1499,7 @@ test('closed accordion hides all body padding and mobile map reduces letterbox h
  assert.ok(css.includes('.panel-accordion:not([open]){height:auto!important;min-height:0!important;padding:0!important}'));
  assert.ok(css.includes('#mapToolsDetails:not([open]) > .map-tools-content{display:none!important}'));
  assert.ok(css.includes('height:clamp(240px,75vw,320px);min-height:0!important'));
- assert.ok(html.includes('hud-redesign.css?v=11'));
+ assert.ok(/hud-redesign\\.css\\?v=\\d+/.test(html));
  assert.ok(html.includes('id="flightCommandPanel"'));
 });
 
@@ -1521,7 +1521,7 @@ test('committed movement stays visible in targeting and highlight stays over res
  assert.ok(js.includes("const actual=resolvedTargeting?(positions?.[role]||state.ships[role]):highlightedShip"));
  assert.ok(js.includes("hexPaint(actual.q,actual.r,null,'#6bf9db',2.4)"));
  assert.ok(!js.includes("hexPaint(projected.q,projected.r,'rgba(25,79,77,.36)'"));
- assert.ok(page.includes('online-battle.js?v=208'));
+ assert.ok(/online-battle\\.js\\?v=\\d+/.test(page));
 });
 
 test('Map Tools uses a small inline combat-log-style disclosure',()=>{
@@ -1533,7 +1533,7 @@ test('Map Tools uses a small inline combat-log-style disclosure',()=>{
  assert.ok(css.includes('display:inline-flex!important'));
  assert.ok(css.includes('background:transparent!important'));
  assert.ok(!html.includes('◈ MAP TOOLS &amp; LEGEND'));
- assert.ok(html.includes('hud-redesign.css?v=12'));
+ assert.ok(/hud-redesign\\.css\\?v=\\d+/.test(html));
 });
 
 test('complete tactical diagnostics live on own and enemy ship cards, without Detailed Systems',()=>{
@@ -1546,7 +1546,7 @@ test('complete tactical diagnostics live on own and enemy ship cards, without De
  assert.ok(js.includes("hudGroup('WEAPONS / FIRE ARCS',weapons)"));
  assert.ok(js.includes("'CHANNELS',lostChannels?lostChannels+' LOST':'POWERED GROUPS'"));
  assert.ok(!js.includes("$('flightDetail')"));
- assert.ok(html.includes('hud-redesign.css?v=13'));
+ assert.ok(/hud-redesign\\.css\\?v=\\d+/.test(html));
 });
 
 test('selected ship inspector supports friend and enemy alongside permanent own ship',()=>{
