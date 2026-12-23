@@ -146,7 +146,7 @@ for(const size of [1,2])test('real Firebase emulator human '+size+'v'+size+' sea
   const rockCount=Number(asteroidLabels[0].match(/(\d+) ROCKS$/)[1]);
   expect(rockCount).toBeGreaterThanOrEqual(24);
   expect(rockCount).toBeLessThanOrEqual(34);
-  if(size===2){for(const {page} of pilots){await expect(page.locator('#fleetStatus')).toBeVisible();for(const ship of ['GS-01','GS-02','DF-01','DF-02'])await expect(page.locator('#fleetStatus')).toContainText(ship)}}
+  if(size===2){for(const {page} of pilots){await page.locator('#shipStatusSection > summary').click();await expect(page.locator('#fleetStatus')).toBeVisible();for(const ship of ['GS-01','GS-02','DF-01','DF-02'])await expect(page.locator('#fleetStatus')).toContainText(ship);await page.locator('#shipStatusSection > summary').click()}}
   // Each round now has two synchronized commits: sealed movement, then targets.
   async function playRound(round){
    for(const {page} of pilots){

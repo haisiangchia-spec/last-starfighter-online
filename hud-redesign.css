@@ -280,3 +280,15 @@ small{color:var(--muted)!important}
 
 /* The map header already reports the opponent’s sealed orders. */
 #fireControlSection #status:empty{display:none!important}
+
+/* Mission actions stay available without a duplicate pilots panel. */
+#quickTurn #turn,#quickTurn #quickPhase{color:inherit!important}
+#shipStatusSection #fleetStatus[hidden]{display:none!important}
+#shipStatusSection #fleetStatus{margin:0 0 10px}
+#shipStatusSection .fleet-ship span:last-child{text-align:right}
+.mission-log-actions{border-top:1px solid var(--line);padding:8px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mission-log-actions button{font-size:10px!important;min-height:32px!important;padding:5px 9px!important}
+#reportStatus{font-size:11px;color:var(--muted)}
+#reportStatus:empty{display:none}
+.battle-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:2px 0 8px}
+.battle-actions a{font-size:11px;text-decoration:none}

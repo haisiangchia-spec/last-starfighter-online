@@ -1391,7 +1391,7 @@ test('map legend and zoom tools are collapsed by default directly below the map'
 test('battle links force a fresh multiplayer HUD page containing collapsed map controls',()=>{
  const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
- assert.ok(lobby.includes('online-battle.html?ui=fire-control-open-v1#room='));
+ assert.ok(lobby.includes('online-battle.html?ui=compact-battle-actions-v1#room='));
  assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
  assert.ok(html.includes('hud-redesign.css?v='));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
@@ -1411,7 +1411,7 @@ test('multiplayer map removes redundant text and defaults to three zoom-in steps
 test('multiplayer panels share accordion styling and three primary sections open by default',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
  const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
- for(const id of ['tacticalGridSection','flightCommandPanel','fireControlSection','shipStatusSection','missionLogSection','pilotsSection']){
+ for(const id of ['tacticalGridSection','flightCommandPanel','fireControlSection','shipStatusSection','missionLogSection']){
   const start=html.indexOf('id="'+id+'"');
   assert.ok(start>0,'Missing accordion '+id);
   const element=html.slice(html.lastIndexOf('<details',start),html.indexOf('>',start)+1);
@@ -1804,4 +1804,18 @@ test('hex contents show actual map fighter IDs and asteroid together, not dead o
  const s={scenario:'swarm',ships:{host:{q:5,r:6},guest:{q:5,r:6}},fleet:{'SW-01':{q:5,r:6},'SW-02':{q:5,r:6,dead:true}}};
  assert.deepEqual(hexContents(s,{q:5,r:6},new Set(['5,6'])),['GS-01','SW-01','ASTEROID']);
  assert.deepEqual(hexContents(s,{q:6,r:7},new Set()),['EMPTY HEX']);
+});
+
+test('redundant pilots panel is removed while mission actions and fleet status are retained',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ assert.doesNotMatch(html,/pilotsSection|id="hostOrder"|id="guestOrder"|id="extraOrders"/);
+ const log=html.slice(html.indexOf('id="missionLogSection"'),html.indexOf('id="shipStatusSection"'));
+ assert.match(log,/id="copyBattleReport"/);assert.match(log,/id="reportStatus"/);
+ const fleet=html.slice(html.indexOf('id="shipStatusSection"'),html.indexOf('class="battle-actions"'));
+ assert.match(fleet,/id="fleetStatus"/);
+ assert.match(html,/<div class="battle-actions"><button id="reset"/);
+ assert.match(html,/<span id="quickTurn">TURN <span id="turn">/);
+ for(const id of ['turn','fleetStatus','reset','copyBattleReport','swarmScenario'])assert.equal(html.split('id="'+id+'"').length-1,1);
+ assert.doesNotMatch(source,/\$\('hostOrder'\)|\$\('guestOrder'\)|\$\('extraOrders'\)/);
+ assert.match(source,/\$\('quickPhase'\)\.textContent/);
 });
