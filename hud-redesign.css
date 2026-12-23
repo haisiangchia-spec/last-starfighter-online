@@ -175,3 +175,17 @@ small{color:var(--muted)!important}
 #battleQuickStatus .quick-phase-row #quickOpponent{color:var(--amber)!important;font:700 11px/1.5 var(--font-mono);letter-spacing:0}
 #battleQuickStatus .quick-phase-row #quickOpponent.order-pending{opacity:.85}
 @media(max-width:650px){#battleQuickStatus .quick-phase-row{gap:5px 12px}#battleQuickStatus .quick-phase-row #quickOpponent{font-size:10px}}
+
+/* Closed section accordions must not reserve any body space on mobile. */
+.panel-accordion:not([open]) > .panel-accordion-content{display:none!important}
+.panel-accordion:not([open]){height:auto!important;min-height:0!important;padding:0!important}
+.panel-accordion:not([open]) > .panel-accordion-header{margin:0!important;border-bottom:0!important}
+#mapToolsDetails:not([open]) > .map-tools-content{display:none!important}
+
+/* Tighten vertical map letterboxing without changing the canvas coordinates. */
+@media(max-width:900px){
+ .battle-left .mapwrap{height:min(40vh,500px);min-height:260px!important}
+}
+@media(max-width:520px){
+ .battle-left .mapwrap{height:clamp(240px,75vw,320px);min-height:0!important}
+}
