@@ -1224,8 +1224,10 @@ test('multiplayer lobby hides entry forms after joining and uses live team roste
  assert.match(controller,/renderRoster\('guestState'/);
  assert.match(controller,/const preferred=h<g\?'host':g<h\?'guest'/);
  assert.match(controller,/const balanced=r=>launchBlockers\(r\)\.length===0/);
- assert.doesNotMatch(controller,/slotReady|hostReady|guestReady/);
- assert.doesNotMatch(source,/participants\.every\(slot=>r\[slot\+'Ready'\]\)/);
+ assert.match(controller,/autoReadyPending/);
+ assert.match(controller,/\[role\+'Ready'\]:true/);
+ assert.doesNotMatch(lobby,/id="ready"/);
+ assert.match(source,/participants\.every\(slot=>r\[slot\+'Ready'\]\)/);
 });
 test('multiplayer tactical HUD keeps decision-critical damage and phase controls',()=>{
  const online=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
