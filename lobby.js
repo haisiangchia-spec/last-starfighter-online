@@ -139,8 +139,7 @@ async function saveScenario(){
 $('saveScenario').onclick=saveScenario;
 $('lobbyAsteroids').addEventListener('change',saveScenario);
 $('scenarioChoice').addEventListener('change',saveScenario);
-$('battleSeed').addEventListener('change',saveScenario);
-$('randomSeed').addEventListener('click',()=>{$('battleSeed').value=String(randomSeed());saveScenario()});
+
 $('pilotName').value=localStorage.getItem('starfighterPilotName')||'';
 $('create').onclick=createRoom;$('join').onclick=()=>joinRoom($('codeInput').value);
 $('pilotName').addEventListener('keydown',e=>{if(e.key==='Enter'&&pendingInvite){e.preventDefault();joinRoom(pendingInvite)}});
