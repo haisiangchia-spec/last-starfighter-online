@@ -1253,3 +1253,40 @@ test('Every new multiplayer match generates a fresh room seed before battle init
  assert.match(source,/const seed=Number\.isInteger\(r\.seed\)/);
  assert.match(source,/matchId:crypto\.randomUUID\(\)/);
 });
+
+test('private room can offer an authenticated CPU pilot without modifying Firestore membership rules',()=>{
+ const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
+ const page=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+ const battle=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ assert.match(page,/id="computerOption"/);
+ assert.match(page,/id="addComputer"/);
+ assert.match(lobby,/function generateComputerCallsign|const generateComputerCallsign=/);
+ assert.match(lobby,/initializeApp\(firebaseConfig,'starfighter-ai-pilot'\)/);
+ assert.match(lobby,/runTransaction\(computerDb/);
+ assert.match(lobby,/const side=hosts<guests\?'host':'guest'/);
+ assert.match(lobby,/if\(hosts===guests\)throw Error/);
+ assert.match(lobby,/ensureComputerReady\(code,data\)/);
+ assert.match(battle,/initializeComputerPilot\(r\)/);
+ assert.match(battle,/submitComputerOrder\(incoming\)/);
+ assert.match(battle,/writeBatch\(computerDb\)/);
+ assert.match(battle,/\['submitted\.'\+slot\]:true/);
+});
+test('CPU Gunstar and Deck Fighter produce legal sealed movement and fire targets',()=>{
+ const battle=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ const coreStart=battle.indexOf('const dirs='),coreEnd=battle.indexOf('let visualEffects=null');
+ const aiStart=battle.indexOf('function computerPlan('),aiEnd=battle.indexOf('async function submitComputerOrder',aiStart);
+ assert.ok(coreStart>=0&&coreEnd>coreStart&&aiStart>coreEnd&&aiEnd>aiStart);
+ const api=new Function(battle.slice(coreStart,coreEnd)+'\n'+battle.slice(aiStart,aiEnd)+'\nreturn {initial,apply,predict,computerOrders,computerTargets};')();
+ for(const side of ['host','guest']){
+  const init=api.initial(false,29817);
+  const bot=api.computerOrders(init,side);
+  assert.doesNotThrow(()=>api.predict(init.ships[side],bot.plan));
+  const human={plan:'FF',fire:'laser+particle',arc:0,portLaserArc:0,starboardLaserArc:0};
+  const orders=side==='host'?{host:bot,guest:human}:{host:human,guest:bot};
+  const moved=api.apply(init,orders,'move');
+  assert.equal(moved.phase,'targeting');
+  const fire=api.computerTargets(moved,side);
+  assert.ok(['guard','laser+particle','laser+particle+missile'].includes(fire.fire));
+  assert.ok(fire.targets&&typeof fire.targets==='object');
+ }
+});
