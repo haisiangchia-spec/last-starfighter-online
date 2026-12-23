@@ -199,7 +199,7 @@ function subscribe(code){unsubscribe?.();room=code;unsubscribe=onSnapshot(doc(db
  if(launchPreparing&&confirmed&&balanced(data)&&launchExpectedSeed!==null&&currentSeed(data)===launchExpectedSeed){
   launchPreparing=false;launchExpectedSeed=null;
   if(launchWatchdog!==null){clearTimeout(launchWatchdog);launchWatchdog=null}
-  location.href='./online-battle.html?ui=compact-mission-log-v1#room='+room;
+  location.href='./online-battle.html?ui=pilot-tutorial-v1#room='+room;
   return;
  }
  if(!launchPreparing)notice('Connected to room '+room+'. Lobby updates are live.');
@@ -295,7 +295,7 @@ $('launch').onclick=async()=>{
  // Only the room creator may change the shared seed. The legacy Firestore rules
  // require clearing the internal ready bits on mission-setting changes; pilots
  // re-arm automatically in the live room listener (no manual Ready control).
- if(!isRoomOwner(current)){location.href='./online-battle.html?ui=compact-mission-log-v1#room='+room;return}
+ if(!isRoomOwner(current)){location.href='./online-battle.html?ui=pilot-tutorial-v1#room='+room;return}
  launchPreparing=true;$('launch').disabled=true;$('launch').textContent='GENERATING NEW BATTLE';
  try{
   const seed=freshBattleSeed(currentSeed(current));

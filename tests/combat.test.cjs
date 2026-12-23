@@ -1391,7 +1391,7 @@ test('map legend and zoom tools are collapsed by default directly below the map'
 test('battle links force a fresh multiplayer HUD page containing collapsed map controls',()=>{
  const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
- assert.ok(lobby.includes('online-battle.html?ui=compact-mission-log-v1#room='));
+ assert.ok(lobby.includes('online-battle.html?ui=pilot-tutorial-v1#room='));
  assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
  assert.ok(html.includes('hud-redesign.css?v='));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
@@ -1902,7 +1902,7 @@ test('redundant pilots panel is removed while mission actions and fleet status a
  assert.match(fleet,/id="fleetStatus"/);
  assert.match(html,/<div class="battle-actions"><button id="reset"/);
  assert.match(html,/<span id="quickTurn">TURN <span id="turn">/);
- for(const id of ['turn','fleetStatus','reset','copyBattleReport','swarmScenario'])assert.equal(html.split('id="'+id+'"').length-1,1);
+ for(const id of ['turn','fleetStatus','reset','copyBattleReport','battleScenario'])assert.equal(html.split('id="'+id+'"').length-1,1);
  assert.doesNotMatch(source,/\$\('hostOrder'\)|\$\('guestOrder'\)|\$\('extraOrders'\)/);
  assert.match(source,/\$\('quickPhase'\)\.textContent/);
 });
@@ -1984,5 +1984,62 @@ test('live compact renderer groups each damage effect under the correct shot and
   assert.match(damage[1].children[0].className,/log-gunstar/);
   assert.equal(damage[0].children[1].children[1].textContent,'ENGINE 0 → 1');
   assert.equal(damage[1].children[1].children[1].textContent,'POWER 20 → 18');
+ }finally{global.document=previous}
+});
+
+test('pilot tutorial covers live room rules only and is offered once on the first active snapshot',async()=>{
+ const {getTutorialPages}=await import('../pilot-tutorial.js');
+ for(const mode of ['duel','doubles']){
+  const pages=getTutorialPages(mode);
+  assert.equal(pages.length,7);
+  const text=JSON.stringify(pages);
+  for(const expected of ['computer pilots','callsign','Commit Movement','Lock Weapon Targets','Recharge +5 power','Mission Log','Ship Status'])assert.ok(text.includes(expected),expected);
+  assert.doesNotMatch(text,/swarm|death blossom|local AI/i);
+ }
+ assert.match(source,/if\(!old&&incoming.turn===1&&incoming.phase==='orders'&&!incoming.submitted\?\.\[role\]\)tutorial.offer\(\)/);
+ assert.match(source,/createPilotTutorial\(\{dialog:\$\('helpDialog'\),helpButton:\$\('help'\)/);
+ const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ assert.equal(html.split('id="helpDialog"').length-1,1);
+ assert.match(html,/id="tutorialNeverAsk"/);
+ assert.doesNotMatch(html,/id="swarmControls"|id="saveSwarmPlan"|DEATH BLOSSOM|multiplayer swarm prototype/i);
+ const lobby=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+ assert.doesNotMatch(lobby,/local-battle\.html|<option value="swarm"/i);
+});
+
+test('tutorial opt-out persists, skip is temporary, and manual help always opens it',async()=>{
+ const {createPilotTutorial,TUTORIAL_PREFERENCE}=await import('../pilot-tutorial.js');
+ const stored=new Map();
+ const storage={getItem:key=>stored.get(key),setItem:(key,value)=>stored.set(key,value)};
+ class Node{
+  constructor(){this.events={};this.classList={toggle(){}};this.children=[];this.open=false;}
+  addEventListener(event,fn){this.events[event]=fn}
+  click(){this.events.click?.()}
+  focus(){}
+  append(...nodes){this.children.push(...nodes)}
+  replaceChildren(...nodes){this.children=nodes}
+ }
+ const previous=global.document;global.document={createElement:()=>new Node()};
+ function fixture(){
+  const nodes=new Map(),dialog=new Node(),help=new Node();
+  dialog.querySelector=key=>{if(!nodes.has(key))nodes.set(key,new Node());return nodes.get(key)};
+  dialog.showModal=()=>{dialog.open=true};
+  dialog.close=()=>{dialog.open=false;dialog.events.close?.()};
+  const tutorial=createPilotTutorial({dialog,helpButton:help,storage,getScenario:()=> 'doubles'});
+  return {tutorial,dialog,help,el:id=>dialog.querySelector('#'+id)};
+ }
+ try{
+  let f=fixture();
+  assert.equal(f.tutorial.offer(),true);assert.equal(f.dialog.open,true);assert.equal(f.tutorial.offer(),false);
+  f.el('tutorialSkip').click();assert.equal(f.dialog.open,false);assert.equal(stored.size,0);
+  f=fixture();assert.equal(f.tutorial.offer(),true);
+  f.el('tutorialNeverAsk').checked=true;f.el('tutorialStart').click();
+  assert.equal(stored.get(TUTORIAL_PREFERENCE),'1');
+  assert.equal(f.el('tutorialProgress').textContent,'STEP 1 OF 7');assert.equal(f.el('tutorialBack').disabled,true);
+  f.el('tutorialNext').click();assert.equal(f.el('tutorialProgress').textContent,'STEP 2 OF 7');
+  f.el('tutorialBack').click();assert.equal(f.el('tutorialProgress').textContent,'STEP 1 OF 7');
+  for(let i=0;i<7;i++)f.el('tutorialNext').click();
+  assert.equal(f.dialog.open,false);
+  f=fixture();assert.equal(f.tutorial.offer(),false);assert.equal(f.dialog.open,false);
+  f.help.click();assert.equal(f.dialog.open,true);assert.equal(f.el('tutorialProgress').textContent,'STEP 1 OF 7');
  }finally{global.document=previous}
 });

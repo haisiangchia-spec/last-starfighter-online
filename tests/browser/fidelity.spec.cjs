@@ -139,6 +139,9 @@ for(const size of [1,2])test('real Firebase emulator human '+size+'v'+size+' sea
    await expect(page.locator('#turn')).toHaveText('1',{timeout:30000});
    await expect(page.locator('#asteroidSync')).toContainText('ASTEROID FIELD ACTIVE');
    await expect(page.locator('#identity')).toContainText(name);
+   await expect(page.locator('#helpDialog')).toBeVisible();
+   await expect(page.locator('#tutorialTitle')).toHaveText('New to Vector Command?');
+   await page.locator('#tutorialSkip').click();
   }
   const asteroidLabels=await Promise.all(pilots.map(async({page})=>(await page.locator('#asteroidSync').textContent()).trim()));
   expect(new Set(asteroidLabels).size).toBe(1);
@@ -330,6 +333,8 @@ for(const size of [1,2])test('release gate: real '+size+'v'+size+' completes fro
    await page.goto('/online-battle.html?emulator=1#room='+room);
    await expect(page.locator('#turn')).toHaveText('1',{timeout:30000});
    await expect(page.locator('#asteroidSync')).toContainText('CLEAR SPACE');
+   await expect(page.locator('#helpDialog')).toBeVisible();
+   await page.locator('#tutorialSkip').click();
   }
   for(let round=1;round<=4;round++){
    for(let i=0;i<pilots.length;i++){
@@ -372,10 +377,12 @@ for(const size of [1,2])test('release gate: real '+size+'v'+size+' completes fro
  }finally{await Promise.all(pilots.map(p=>p.context.close()))}
 });
 
-test('lobby routes local AI through multiplayer tactical interface and excludes pass-and-play',async({page})=>{
+test('lobby offers only room-based play with optional computer pilots',async({page})=>{
  await page.goto('/index.html');
  const localLinks=page.locator('a[href^="./local-battle.html"]');
- await expect(localLinks).toHaveCount(2);
+ await expect(localLinks).toHaveCount(0);
+ await expect(page.locator('option[value=swarm]')).toHaveCount(0);
+ await expect(page.locator('#addComputer')).toHaveCount(1);
  await expect(page.locator('a[href*="mode=hotseat"]')).toHaveCount(0);
  await expect(page.locator('a[href*="game.html?scenario"]')).toHaveCount(0);
 });

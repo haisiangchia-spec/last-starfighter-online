@@ -3,13 +3,14 @@ const fs=require('node:fs');
 const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../../online-battle.js'),'utf8');
 const core=source.slice(source.indexOf('const dirs='),source.indexOf('let visualEffects=null;'));
-const hud=source.slice(source.indexOf('const hudPaths={'),source.indexOf('function render(){'));
+const hud=source.slice(source.indexOf('const hudPaths='),source.indexOf('function render(){'));
 test('mobile tactical cards expose all damage systems as red, visible icons',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await page.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>r.abort());
  await page.goto('/online-battle.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(({core,hud})=>{
-  const run=new Function('document',`
+ await page.evaluate(async({core,hud})=>{
+  const {hudPaths}=await import('/combat-playback.js');
+  const run=new Function('document','sharedHudPaths',`
    const structuredClone=x=>JSON.parse(JSON.stringify(x));
    const escapeHtml=x=>String(x).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
    const $=id=>document.getElementById(id);
@@ -22,7 +23,7 @@ test('mobile tactical cards expose all damage systems as red, visible icons',asy
    state.ships.guest.particleLost=true;state.ships.guest.aim=2;state.ships.guest.unconsciousPilot=1;
    updateHudVessels();
   `);
-  run(document);
+  run(document,hudPaths);
  },{core,hud});
  const own=page.locator('.hud-own');
  await expect(own.locator('.hud-group')).toHaveCount(4);

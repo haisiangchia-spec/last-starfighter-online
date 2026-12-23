@@ -1,0 +1,21 @@
+#helpDialog.pilot-tutorial{box-sizing:border-box;width:min(560px,calc(100vw - 24px));max-width:none;max-height:min(88dvh,720px);padding:0;border:1px solid #31718b;border-radius:12px;background:#101c2b;color:#d8f8ff;box-shadow:0 15px 60px #000a;font:inherit;line-height:1.5;overflow:hidden}
+#helpDialog.pilot-tutorial[open]{display:flex;flex-direction:column}
+#helpDialog.pilot-tutorial::backdrop{background:#030810cc}
+#helpDialog [hidden]{display:none!important}
+.tutorial-header{padding:16px 18px 12px;border-bottom:1px solid #21445a;flex:none}
+.tutorial-kicker{font-size:11px;font-weight:700;color:#55f7ff;letter-spacing:1.5px}
+#tutorialProgress{float:right;color:#ffc65b;font-size:11px;font-weight:700}
+#tutorialTitle{font-size:clamp(19px,5vw,24px);line-height:1.2;color:#e2f4fa;margin:8px 0 0;letter-spacing:.2px}
+#tutorialBody{padding:12px 18px 16px;overflow:auto;min-height:0;font-size:14px;color:#d2e4ed;overscroll-behavior:contain}
+#tutorialBody p{margin:0 0 10px}
+#tutorialBody .tutorial-muted{color:#9eb7c6;font-size:12px}
+.tutorial-points{margin:0;display:grid;gap:0}
+.tutorial-points dt{font-weight:700;color:#55f7ff;padding:8px 0 3px;border-top:1px solid #21445a}
+.tutorial-points dd{margin:0 0 8px}
+#tutorialPreference{padding:8px 18px;margin:0;display:flex;align-items:center;gap:9px;color:#bbd1de;font-size:13px}
+#tutorialNeverAsk{width:18px;height:18px;min-height:0;accent-color:#55f7ff;flex:none}
+#tutorialActions{padding:10px 18px 14px;border-top:1px solid #21445a;display:flex;gap:7px;flex-wrap:wrap;align-items:center;flex:none}
+#tutorialActions button{min-height:42px;flex:1;padding:8px 9px;font-size:12px}
+#tutorialActions #tutorialSkip{flex:0 1 auto;color:#a8becc;background:transparent;border-color:#345468}
+#tutorialActions.tutorial-prompt-actions #tutorialStart{flex:1}
+@media(max-width:390px){#tutorialActions{padding:9px 12px}#tutorialActions button{font-size:11px}#tutorialBody,.tutorial-header{padding-left:13px;padding-right:13px}}
