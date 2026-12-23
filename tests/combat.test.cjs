@@ -1376,7 +1376,7 @@ test('map legend and zoom tools are collapsed by default directly below the map'
  assert.ok(start>0&&end>start);
  const contents=html.slice(start,end);
  assert.doesNotMatch(contents.split('>')[0],/\bopen\b/);
- assert.match(contents,/<summary[^>]*>[^<]*MAP TOOLS/);
+ assert.match(contents,/<summary[^>]*>Show map tools &amp; legend<\/summary>/);
  assert.match(contents,/class="legend"/);
  assert.match(contents,/class="map-tools"/);
  for(const id of ['zoomIn','zoomOut','center','toggleArcs','help']){
@@ -1520,4 +1520,16 @@ test('committed movement stays visible in targeting and highlight stays over res
  assert.ok(js.includes("hexPaint(actual.q,actual.r,null,'#6bf9db',2.4)"));
  assert.ok(!js.includes("hexPaint(projected.q,projected.r,'rgba(25,79,77,.36)'"));
  assert.ok(page.includes('online-battle.js?v=208'));
+});
+
+test('Map Tools uses a small inline combat-log-style disclosure',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
+ assert.ok(html.includes('class="details-toggle map-tools-trigger"'));
+ assert.ok(html.includes('Show map tools &amp; legend'));
+ assert.ok(css.includes('#mapToolsDetails.map-tools-accordion>summary.map-tools-trigger'));
+ assert.ok(css.includes('display:inline-flex!important'));
+ assert.ok(css.includes('background:transparent!important'));
+ assert.ok(!html.includes('◈ MAP TOOLS &amp; LEGEND'));
+ assert.ok(html.includes('hud-redesign.css?v=12'));
 });
