@@ -1487,3 +1487,14 @@ test('opponent sealed-order status is visible in amber next to tactical turn and
  assert.ok(!html.includes('id="resolve"'));
  assert.ok(!js.includes("$('resolve')"));
 });
+
+test('closed accordion hides all body padding and mobile map reduces letterbox height',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
+ assert.ok(css.includes('.panel-accordion:not([open]) > .panel-accordion-content{display:none!important}'));
+ assert.ok(css.includes('.panel-accordion:not([open]){height:auto!important;min-height:0!important;padding:0!important}'));
+ assert.ok(css.includes('#mapToolsDetails:not([open]) > .map-tools-content{display:none!important}'));
+ assert.ok(css.includes('height:clamp(240px,75vw,320px);min-height:0!important'));
+ assert.ok(html.includes('hud-redesign.css?v=10'));
+ assert.ok(html.includes('id="flightCommandPanel"'));
+});
