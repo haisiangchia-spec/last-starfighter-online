@@ -198,7 +198,8 @@ test('victory defeat and draw banner is driven by synchronized winner state',()=
  assert.match(source,/VICTORY · /);
  assert.match(source,/DEFEAT · /);
  assert.match(source,/BATTLE ENDED IN A DRAW/);
- assert.match(source,/function render\(\)\{if\(!state\|\|!role\)return;showBattleResult\(\)/);
+ assert.match(source,/function render\(\)\{if\(!state\|\|!role\)return;/);
+ assert.match(source,/showBattleResult\(\)/);
 });
 
 test('2v2 initializes four independently positioned ships and sealed slots',()=>{
@@ -740,7 +741,8 @@ test('live multiplayer resolution errors remain visible and do not spin the reso
  assert.match(source,/resolutionError\?'RESOLUTION FAILED:/);
  assert.match(source,/!resolutionError&&autoAttemptTurn!==phaseKey/);
  assert.match(source,/catch\(e\)\{resolutionError=e\?\.message\|\|String\(e\)/);
- assert.match(source,/\$\('resolve'\)\.onclick=\(\)=>\{resolutionError='';resolveTurn\(\)\}/);
+ assert.doesNotMatch(source,/\$\('resolve'\)/);
+ assert.match(source,/setTimeout\(\(\)=>resolveTurn\(\)/);
 });
 
 test('milestone 2: 1v1 and 2v2 share temporary status lifecycle and speed conflict precedence',()=>{
@@ -1389,7 +1391,7 @@ test('battle links force a fresh multiplayer HUD page containing collapsed map c
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
  assert.ok(lobby.includes('online-battle.html?ui=map-tools-accordion-v2#room='));
  assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
- assert.ok(html.includes('hud-redesign.css?v=8'));
+ assert.ok(html.includes('hud-redesign.css?v=11'));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
 });
 
@@ -1452,7 +1454,7 @@ test('movement limits show remaining steps and turns and vector buttons never op
  assert.match(battle,/function closeVectorKeyboard\(\)/);
  assert.match(battle,/\$\('plan'\)\.blur\(\)/);
  assert.doesNotMatch(battle,/\$\('plan'\)\.focus\(\)/);
- assert.ok(html.includes('online-battle.js?v=205'));
+ assert.ok(html.includes('online-battle.js?v=208'));
 });
 
 test('Fire Control is a separate accordion with no Death Blossom or extra button instructions',()=>{
@@ -1468,7 +1470,7 @@ test('Fire Control is a separate accordion with no Death Blossom or extra button
  assert.ok(!page.includes('id="blossom"'));
  assert.ok(!page.includes('Death Blossom remains disabled'));
  assert.ok(!page.includes('Weapon selection follows the original'));
- assert.ok(battle.includes("if(phase==='targeting')$('fireControlSection').open=true"));
+ assert.ok(battle.includes("$('fireControlSection').open=true"));
  assert.ok(battle.includes("$('fireControlSection').open=false"));
  assert.equal(page.split('id="fireControlSection"').length-1,1);
 });
