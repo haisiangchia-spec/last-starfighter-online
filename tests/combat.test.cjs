@@ -1241,3 +1241,15 @@ test('multiplayer tactical HUD keeps decision-critical damage and phase controls
  }
  assert.match(css,/\.hud-system\.offline/);
 });
+
+test('Every new multiplayer match generates a fresh room seed before battle initialization',()=>{
+ const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
+ assert.match(lobby,/function freshBattleSeed\(previous\)/);
+ assert.match(lobby,/while\(next===previous\)/);
+ assert.match(lobby,/launchExpectedSeed=seed/);
+ assert.match(lobby,/updateDoc\(doc\(db,'rooms',room\),\{seed,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false\}\)/);
+ assert.match(lobby,/ready&&launchExpectedSeed!==null&&currentSeed\(r\)===launchExpectedSeed/);
+ assert.match(source,/\['ended','finished'\]\.includes\(snap\.data\(\)\.phase\)/);
+ assert.match(source,/const seed=Number\.isInteger\(r\.seed\)/);
+ assert.match(source,/matchId:crypto\.randomUUID\(\)/);
+});
