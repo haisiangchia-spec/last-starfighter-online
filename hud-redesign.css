@@ -123,3 +123,32 @@ small{color:var(--muted)!important}
 .map-tools-accordion .legend{padding:11px 14px;gap:9px 16px}
 .map-tools-accordion .map-tools{padding:8px 12px 12px}
 .map-tools-accordion .map-tools button{flex:1 1 90px}
+
+/* Shared accordion headers: the same typographic treatment everywhere. */
+.panel-accordion{display:block}
+.panel-accordion>summary.panel-accordion-header{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;
+ list-style:none;cursor:pointer;user-select:none;
+ font:700 11px/1.4 var(--font-display)!important;
+ letter-spacing:.09em!important;color:#d4eef8!important;
+}
+.panel-accordion>summary.panel-accordion-header::-webkit-details-marker{display:none}
+.panel-accordion>summary.panel-accordion-header:after{
+ content:'⌄';font:700 19px/1 var(--font-body);color:var(--muted);
+ transition:transform .2s;flex-shrink:0;
+}
+.panel-accordion[open]>summary.panel-accordion-header:after{transform:rotate(180deg)}
+.panel-accordion>summary.panel-accordion-header:focus-visible{outline:2px solid var(--cyan);outline-offset:-3px}
+.panel-accordion:not([open])>summary.panel-accordion-header{border-bottom:0!important}
+.panel-accordion-content{min-width:0}
+#shipStatusSection #hudDuel{padding:12px}
+#shipStatusSection .hud-vessels{margin:0}
+#mapToolsDetails>summary{
+ font:700 11px/1.4 var(--font-display)!important;
+ letter-spacing:.09em!important;color:#d4eef8!important;
+ padding:13px 15px!important;
+}
+@media(max-width:650px){
+ .panel-accordion>summary.panel-accordion-header,#mapToolsDetails>summary{font-size:10px!important}
+ #shipStatusSection #hudDuel{padding:9px}
+}
