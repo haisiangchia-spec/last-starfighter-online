@@ -1391,7 +1391,7 @@ test('map legend and zoom tools are collapsed by default directly below the map'
 test('battle links force a fresh multiplayer HUD page containing collapsed map controls',()=>{
  const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
- assert.ok(lobby.includes('online-battle.html?ui=hex-inspection-v1#room='));
+ assert.ok(lobby.includes('online-battle.html?ui=fire-control-open-v1#room='));
  assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
  assert.ok(html.includes('hud-redesign.css?v='));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
@@ -1408,15 +1408,15 @@ test('multiplayer map removes redundant text and defaults to three zoom-in steps
  assert.match(page,/id="mapToolsDetails"/);
 });
 
-test('multiplayer panels share accordion styling and two primary sections open by default',()=>{
+test('multiplayer panels share accordion styling and three primary sections open by default',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
  const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
- for(const id of ['tacticalGridSection','flightCommandPanel','shipStatusSection','missionLogSection','pilotsSection']){
+ for(const id of ['tacticalGridSection','flightCommandPanel','fireControlSection','shipStatusSection','missionLogSection','pilotsSection']){
   const start=html.indexOf('id="'+id+'"');
   assert.ok(start>0,'Missing accordion '+id);
   const element=html.slice(html.lastIndexOf('<details',start),html.indexOf('>',start)+1);
   assert.ok(element.includes('panel-accordion'),'Shared styling missing '+id);
-  const shouldOpen=id==='tacticalGridSection'||id==='flightCommandPanel';
+  const shouldOpen=id==='tacticalGridSection'||id==='flightCommandPanel'||id==='fireControlSection';
   assert.equal(element.split(' ').includes('open>'),shouldOpen,'Incorrect default state: '+id);
  }
  assert.ok(html.includes('<details id="mapToolsDetails"'));
@@ -1506,7 +1506,7 @@ test('closed accordion hides all body padding and mobile map reduces letterbox h
 test('Flight Command automatically closes when targeting opens Fire Control',()=>{
  const js=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
  assert.ok(js.includes("if(phase==='targeting'){$('flightCommandPanel').open=false;$('fireControlSection').open=true}"));
- assert.ok(js.includes("if(movement){$('flightCommandPanel').open=true;$('fireControlSection').open=false}"));
+ assert.ok(js.includes("if(movement){$('flightCommandPanel').open=true;$('fireControlSection').open=true}"));
 });
 
 test('committed movement stays visible in targeting and highlight stays over resolved ship',()=>{

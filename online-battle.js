@@ -1040,7 +1040,7 @@ function renderPhaseGuide(){
  const phase=state.phase,movement=phase==='orders';
  if(phase!==lastCommandSectionPhase){
   if(phase==='targeting'){$('flightCommandPanel').open=false;$('fireControlSection').open=true}
-  if(movement){$('flightCommandPanel').open=true;$('fireControlSection').open=false}
+  if(movement){$('flightCommandPanel').open=true;$('fireControlSection').open=true}
   if(phase==='finished'){$('flightCommandPanel').open=false;$('fireControlSection').open=false}
   lastCommandSectionPhase=phase;
  }
@@ -1066,7 +1066,7 @@ function renderPhaseGuide(){
 function renderTargetChoices(){
  const stage=state?.phase==='targeting';
  $('targetingPanel').hidden=!stage;
- if(!stage){$('arc').disabled=teamSide(role)==='guest';$('portLaserArc').disabled=teamSide(role)==='host'||!!state?.submitted?.[role];$('starboardLaserArc').disabled=teamSide(role)==='host'||!!state?.submitted?.[role];$('recharge').disabled=!!state?.submitted?.[role];return}
+ if(!stage){const sealed=locked||!!state?.submitted?.[role];$('arc').disabled=teamSide(role)==='guest'||sealed;$('portLaserArc').disabled=teamSide(role)==='host'||sealed;$('starboardLaserArc').disabled=teamSide(role)==='host'||sealed;$('recharge').disabled=!!state?.submitted?.[role];return}
  if(!role)return;
  const key=state.matchId+':'+state.turn+':'+role;
  if(targetDraftKey!==key){targetDraftKey=key;targetDraft={};
@@ -1298,7 +1298,7 @@ $('swarmShip').onchange=()=>{swarmPlans[selectedSwarm]=$('plan').value.trim().to
 $('saveSwarmPlan').onclick=()=>{if(!isSwarm(state)||role!=='guest')return;try{predict(state.fleet[selectedSwarm],$('plan').value.trim().toUpperCase());swarmPlans[selectedSwarm]=$('plan').value.trim().toUpperCase();const available=activeFleet(state).map(([id])=>id);selectedSwarm=available[(available.indexOf(selectedSwarm)+1)%available.length];$('plan').value=swarmPlans[selectedSwarm]||'';render()}catch(e){note('VECTOR ERROR: '+e.message)}};
 function chosenWeapons(){const names=['laser','particle','missile'].filter(k=>$(k).checked);return names.length?names.join('+'):'none'}
 $('recharge').onclick=()=>{if(!state||state.submitted[role])return;if(state.phase==='targeting'&&(state.movementOrders?.[role]?.plan||'').length){note('RECHARGE REQUIRES HOLD POSITION — MOVEMENT WAS ALREADY EXECUTED');return}$('plan').value='';for(const k of ['laser','particle','missile'])$(k).checked=false;rechargeQueued=true;refreshPreview();note('RECHARGE SELECTED — HOLD POSITION AND COMMIT TURN')};
-for(const k of ['laser','particle','missile'])$(k).addEventListener('change',()=>{rechargeQueued=false;if(state?.phase==='targeting')renderTargetChoices();if(!['laser','particle','missile'].some(x=>$(x).checked))note('NO WEAPONS SELECTED — STATIONARY COMMIT WILL RECHARGE')});
+for(const k of ['laser','particle','missile'])$(k).addEventListener('change',()=>{rechargeQueued=false;if(state?.phase==='targeting')renderTargetChoices();if(!['laser','particle','missile'].some(x=>$(x).checked))note('NO WEAPONS SELECTED — SELECT RECHARGE TO RESTORE POWER WHILE HOLDING')});
 for(const id of ['arc','portLaserArc','starboardLaserArc'])$(id).addEventListener('change',()=>{draw();updateHudVessels()});$('toggleArcs').onclick=()=>{showTacticalArcs=!showTacticalArcs;$('toggleArcs').textContent=showTacticalArcs?'HIDE ARCS':'SHOW ARCS';draw()};$('zoomIn').onclick=()=>{mapZoom=Math.min(1.8,mapZoom+.15);draw()};$('zoomOut').onclick=()=>{mapZoom=Math.max(.6,mapZoom-.15);draw()};$('center').onclick=()=>{mapZoom=1.45;draw()};$('help').onclick=()=>$('helpDialog').showModal();$('closeHelp').onclick=()=>$('helpDialog').close();
 $('map').onclick=e=>{if(!state||isSwarm(state))return;const p=canvasCoordinates($('map'),e.clientX,e.clientY);if(!p)return;const {x,y}=p,R=Math.max(8,Math.min(($('map').width-36)/(Math.sqrt(3)*(NQ+NR/2)),($('map').height-32)/(1.5*NR+.5)))*mapZoom,OX=$('map').width/2-Math.sqrt(3)*(NQ/2+NR/4)*R,OY=$('map').height/2-1.5*(NR-1)/2*R;let best=null,dist=Infinity;for(const side of activeSlots(state)){const sh=state.ships[side];if(sh.dead)continue;const px=OX+R*Math.sqrt(3)*(sh.q+sh.r/2),py=OY+R*1.5*sh.r,d=Math.hypot(x-px,y-py);if(d<dist){dist=d;best=side}}if(dist<R*1.2){inspectedSide=best===role?null:best;render()}};
 attachHexInspector({

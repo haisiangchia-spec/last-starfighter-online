@@ -11,7 +11,8 @@ test('mobile Flight Command preserves an inspectable vector during Fire Control'
  await page.setViewportSize({width:390,height:844});
  await page.goto('/online-battle.html',{waitUntil:'domcontentloaded'});
  await expect(page.locator('#flightCommandPanel')).toBeVisible();
- await expect(page.locator('#fireControlSection')).toBeVisible();
+ await expect(page.locator('#fireControlSection')).toHaveAttribute('open','');
+ await expect(page.locator('#arcSettings')).toBeVisible();
  const result=await page.evaluate(({core,guideSource})=>{
   const program=`
    const structuredClone=x=>JSON.parse(JSON.stringify(x));
