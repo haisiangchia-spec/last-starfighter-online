@@ -1350,3 +1350,20 @@ test('pilot selects Gunstar or Deck Fighter before creating or joining room',()=
  assert.match(lobby,/\$\('shipChoiceDialog'\)\.addEventListener\('cancel'/);
  assert.doesNotMatch(lobby,/const preferred=h<g/);
 });
+
+test('movement controls sit immediately beneath the tactical map on multiplayer screen',()=>{
+ const online=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
+ const map=online.indexOf('class="mapwrap"');
+ const cmd=online.indexOf('id="flightCommandPanel"');
+ const move=online.indexOf('id="movementControls"');
+ const commit=online.indexOf('id="moveCommitWrap"');
+ const fire=online.indexOf('FIRE CONTROL',cmd);
+ const telemetry=online.indexOf('class="panel telemetry-panel"');
+ const sidebar=online.indexOf('<aside class="right">');
+ assert.ok(map>=0&&cmd>map&&move>cmd&&commit>move&&fire>commit&&telemetry>fire&&sidebar>telemetry);
+ assert.equal((online.match(/id="movementControls"/g)||[]).length,1);
+ assert.equal((online.match(/id="moveSubmit"/g)||[]).length,1);
+ assert.match(css,/\.battle-left>\.flight-command-panel/);
+ assert.match(css,/\.battle-left \.mapwrap\{height:42vh/);
+});
