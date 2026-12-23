@@ -192,3 +192,35 @@ small{color:var(--muted)!important}
 
 /* Resolved movement remains inspectable during targeting without allowing edits. */
 #flightCommandPanel #plan[readonly]{opacity:1!important;color:var(--text)!important;-webkit-text-fill-color:var(--text)!important;cursor:default}
+
+/* Compact inline disclosure, matching "Show full combat log" rather than a section header. */
+#mapToolsDetails.map-tools-accordion{
+  background:transparent!important;
+  border:0!important;
+  padding:5px 12px 6px!important;
+  margin:0!important;
+  min-height:0!important;
+}
+#mapToolsDetails.map-tools-accordion>summary.map-tools-trigger{
+  display:inline-flex!important;
+  justify-content:flex-start!important;
+  align-items:center!important;
+  gap:6px!important;
+  width:auto!important;
+  max-width:100%;
+  padding:5px 2px!important;
+  margin:0!important;
+  background:transparent!important;
+  border:0!important;
+  color:var(--cyan)!important;
+  font:700 12px/1.4 var(--font-body)!important;
+  letter-spacing:0!important;
+}
+#mapToolsDetails.map-tools-accordion>summary.map-tools-trigger:before{
+  content:'▸';display:inline-block;color:var(--cyan);font-size:12px;line-height:1;transition:transform .15s;
+}
+#mapToolsDetails.map-tools-accordion[open]>summary.map-tools-trigger:before{transform:rotate(90deg)}
+#mapToolsDetails.map-tools-accordion>summary.map-tools-trigger:after{content:none!important;display:none!important}
+#mapToolsDetails.map-tools-accordion[open]>summary.map-tools-trigger{border:0!important}
+#mapToolsDetails.map-tools-accordion>.map-tools-content{padding-top:3px}
+@media(max-width:650px){#mapToolsDetails.map-tools-accordion>summary.map-tools-trigger{font-size:12px!important}}
