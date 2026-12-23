@@ -245,14 +245,16 @@ $('launch').onclick=async()=>{
  try{
   const seed=freshBattleSeed(currentSeed(current));
   launchExpectedSeed=seed;
-  await updateDoc(doc(db,'rooms',room),{seed,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false});
-  notice('NEW BATTLE SEED '+seed+' · connecting all pilots.');
+  // Start the recovery guard BEFORE the network write: offline Firestore writes
+  // may stay pending without rejecting and previously left the launch locked.
   launchWatchdog=setTimeout(()=>{
    if(!launchPreparing)return;
    launchPreparing=false;launchExpectedSeed=null;launchWatchdog=null;
    notice('Battle could not launch: a pilot did not connect. Check the CPU roster and retry Launch.');
    if(current)show(current);
   },15000);
+  await updateDoc(doc(db,'rooms',room),{seed,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false});
+  if(launchPreparing)notice('NEW BATTLE SEED '+seed+' · connecting all pilots.');
   // Live roster listener navigates only once all joined pilots have auto-armed.
   }catch(e){launchPreparing=false;launchExpectedSeed=null;if(launchWatchdog!==null){clearTimeout(launchWatchdog);launchWatchdog=null}error(e);if(current)show(current)}
 };
