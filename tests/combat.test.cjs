@@ -1403,3 +1403,19 @@ test('multiplayer map removes redundant text and defaults to three zoom-in steps
  assert.doesNotMatch(source,/\$\('asteroidSync'\)|\$\('heading'\)|\$\('range'\)|\$\('target'\)/);
  assert.match(page,/id="mapToolsDetails"/);
 });
+
+test('multiplayer panels share accordion styling and two primary sections open by default',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
+ for(const id of ['tacticalGridSection','flightCommandPanel','detailedSystemsSection','shipStatusSection','missionLogSection','pilotsSection']){
+  const element=html.match(new RegExp('<details[^>]*id="'+id+'"[^>]*>'))?.[0];
+  assert.ok(element,'Missing accordion '+id);
+  assert.match(element,/panel-accordion/);
+  if(['tacticalGridSection','flightCommandPanel'].includes(id))assert.match(element,/\\sopen(?=\\s|>)/);
+  else assert.doesNotMatch(element,/\\sopen(?=\\s|>)/);
+ }
+ assert.match(html,/<details id="mapToolsDetails"[^>]*><summary/);
+ assert.match(css,/#mapToolsDetails>summary\\{/);
+ assert.match(css,/font:700 11px\\/1\\.4 var\\(--font-display\\)/);
+ for(const id of ['map','movementControls','moveSubmit','log','hudDuel','fleetStatus'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
+});
