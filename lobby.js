@@ -70,9 +70,13 @@ async function selectShip(side){
   $('shipChoiceError').textContent=e?.message||String(e);
   notice('SHIP SELECTION: '+(e?.message||String(e)));
   if(request.mode==='join'){
-   const snap=await getDoc(doc(db,'rooms',request.code));
-   if(snap.exists()){const r=snap.data();$('chooseGunstar').disabled=team(r,'host').length>=2;$('chooseDeckFighter').disabled=team(r,'guest').length>=2;
-    $('gunstarAvailability').textContent=team(r,'host').length+'/2 PILOTS';$('deckAvailability').textContent=team(r,'guest').length+'/2 PILOTS'}
+   try{
+    const snap=await getDoc(doc(db,'rooms',request.code));
+    if(snap.exists()){const r=snap.data();$('chooseGunstar').disabled=team(r,'host').length>=2;$('chooseDeckFighter').disabled=team(r,'guest').length>=2;
+     $('gunstarAvailability').textContent=team(r,'host').length>=2?'FULL · 2 / 2':team(r,'host').length+'/2 PILOTS · AVAILABLE';
+     $('deckAvailability').textContent=team(r,'guest').length>=2?'FULL · 2 / 2':team(r,'guest').length+'/2 PILOTS · AVAILABLE'}
+   }catch(refreshError){console.warn('Unable to refresh team occupancy',refreshError);
+    $('chooseGunstar').disabled=false;$('chooseDeckFighter').disabled=false}
   }else{$('chooseGunstar').disabled=false;$('chooseDeckFighter').disabled=false}
  }finally{shipChoiceBusy=false;$('cancelShipChoice').disabled=false}
 }
