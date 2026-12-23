@@ -1498,3 +1498,9 @@ test('closed accordion hides all body padding and mobile map reduces letterbox h
  assert.ok(html.includes('hud-redesign.css?v=10'));
  assert.ok(html.includes('id="flightCommandPanel"'));
 });
+
+test('Flight Command automatically closes when targeting opens Fire Control',()=>{
+ const js=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ assert.ok(js.includes("if(phase==='targeting'){$('flightCommandPanel').open=false;$('fireControlSection').open=true}"));
+ assert.ok(js.includes("if(movement){$('flightCommandPanel').open=true;$('fireControlSection').open=false}"));
+});
