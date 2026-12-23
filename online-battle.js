@@ -1103,7 +1103,7 @@ function hudSystemDetails(slot,ship){
  '</div></details>';
 }
 
-function hudCard(slot,ship,isEnemy){
+function hudCard(slot,ship,isEnemy,isFriendly=false){
  const lost=!!ship.dead,baseLasers=slot.startsWith('host')?2:3;
  const remaining=Math.max(0,baseLasers-(ship.laserLoss||0));
  const weaponGroups=Math.max(1,3-Math.max(Math.floor((ship.engine||0)/4),Math.floor((ship.hull||0)/8)));
@@ -1128,7 +1128,7 @@ function hudCard(slot,ship,isEnemy){
  if(ship.gunner)badges.push('GUNNER '+ship.gunner+'/6');
  const cards=stats.map(([icon,value,label,severity])=>'<div class="hud-stat '+severity+'" title="'+label+'"><svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">'+hudPaths[icon]+'</svg><b>'+value+'</b><span>'+label+'</span></div>').join('');
  const devices=systems.map(([icon,value,label,severity,tip])=>'<div class="hud-system '+severity+'" title="'+tip+'" aria-label="'+tip+'">'+hudIcon(icon)+'<strong>'+value+'</strong><span>'+label+'</span></div>').join('');
- return '<article class="hud-vessel'+(isEnemy?' enemy':'')+'" aria-label="'+(isEnemy?'Enemy':'Your')+' ship '+hudShipName(slot)+'"><div class="vessel-name"><span class="vessel-id">'+(isEnemy?'◈ ':'◇ ')+hudShipName(slot)+'</span><small>'+(isEnemy?'CONTACT':'YOU')+'</small></div>'+
+ return '<article class="hud-vessel'+(isEnemy?' enemy':isFriendly?' friendly':'')+'" aria-label="'+(isEnemy?'Enemy':isFriendly?'Friendly':'Your')+' ship '+hudShipName(slot)+'"><div class="vessel-name"><span class="vessel-id">'+(isEnemy?'◈ ':'◇ ')+hudShipName(slot)+'</span><small>'+(isEnemy?'ENEMY':isFriendly?'ALLY':'YOU')+'</small></div>'+
  '<div class="hud-stats">'+cards+'</div><div class="hud-subtitle">SYSTEMS</div><div class="hud-systems">'+devices+'</div>'+
  '<div class="hud-alert">'+(badges.length?badges.map(flag=>'<span class="hud-flag'+(/DESTROYED|DISABLED|LIFE SUPPORT/.test(flag)?' critical':'')+'">'+flag+'</span>').join(''):'<span class="hud-flag ok">✓ SYSTEMS NOMINAL</span>')+'</div>'+
  '<div class="hud-statusrow" style="margin-top:9px">'+hudIcon('pilot')+'<span class="hud-small">HEX '+ship.q+','+ship.r+' · HDG '+facingNames[ship.d??0]+'</span></div>'+hudSystemDetails(slot,ship)+'</article>';
@@ -1136,11 +1136,28 @@ function hudCard(slot,ship,isEnemy){
 function updateHudVessels(){
  const el=$('hudDuel');if(!el||!state||!role)return;
  const self=state.ships[role];if(!self)return;
- const opponents=activeSlots(state).filter(x=>teamSide(x)!==teamSide(role));
- const enemySlot=opponents.includes(inspectedSide)?inspectedSide:opponents.find(x=>!state.ships[x].dead)||opponents[0];
- const buttons=opponents.length>1?'<div class="hud-statusrow" style="grid-column:1/-1"><span class="hud-small">CONTACT</span>'+opponents.map(id=>'<button type="button" class="hud-select" data-ship="'+id+'" aria-pressed="'+(id===enemySlot)+'">'+hudShipName(id)+'</button>').join('')+'</div>':'';
- el.innerHTML=hudCard(role,self,false)+(enemySlot?hudCard(enemySlot,state.ships[enemySlot],true):'')+buttons;
- el.querySelectorAll('[data-ship]').forEach(button=>button.onclick=()=>{inspectedSide=button.dataset.ship;render()});
+ const choices=activeSlots(state).filter(slot=>slot!==role&&state.ships[slot]);
+ const chosen=choices.includes(inspectedSide)?inspectedSide:
+  choices.find(slot=>teamSide(slot)!==teamSide(role)&&!state.ships[slot].dead)||
+  choices.find(slot=>!state.ships[slot].dead)||choices[0];
+ const ownExpanded=el.querySelector('.hud-own .hud-card-details')?.open||false;
+ const inspectedExpanded=el.querySelector('.hud-inspected .hud-card-details')?.open||false;
+ const controls=choices.length?
+  '<div class="hud-ship-picker"><label for="hudShipSelect">SELECT SHIP</label>'+
+  '<select id="hudShipSelect" aria-label="Select ship to inspect">'+choices.map(slot=>{
+   const friendly=teamSide(slot)===teamSide(role),status=state.ships[slot].dead?' · DESTROYED':'';
+   return '<option value="'+slot+'"'+(slot===chosen?' selected':'')+'>'+
+    (friendly?'ALLY · ':'ENEMY · ')+hudShipName(slot)+' · '+escapeHtml(pilotNames[slot]||slot.toUpperCase())+status+'</option>';
+  }).join('')+'</select></div>':'';
+ const friendly=chosen&&teamSide(chosen)===teamSide(role);
+ el.innerHTML='<div class="hud-own">'+hudCard(role,self,false)+'</div>'+
+  (chosen?'<div class="hud-inspected">'+controls+hudCard(chosen,state.ships[chosen],!friendly,friendly)+'</div>':'');
+ const selector=$('hudShipSelect');
+ if(selector)selector.onchange=()=>{inspectedSide=selector.value;updateHudVessels()};
+ const ownDetails=el.querySelector('.hud-own .hud-card-details');
+ const inspectedDetails=el.querySelector('.hud-inspected .hud-card-details');
+ if(ownDetails)ownDetails.open=ownExpanded;
+ if(inspectedDetails)inspectedDetails.open=inspectedExpanded;
 }
 
 function render(){if(!state||!role)return;
@@ -1200,7 +1217,7 @@ function chosenWeapons(){const names=['laser','particle','missile'].filter(k=>$(
 $('recharge').onclick=()=>{if(!state||state.submitted[role])return;if(state.phase==='targeting'&&(state.movementOrders?.[role]?.plan||'').length){note('RECHARGE REQUIRES HOLD POSITION — MOVEMENT WAS ALREADY EXECUTED');return}$('plan').value='';for(const k of ['laser','particle','missile'])$(k).checked=false;rechargeQueued=true;refreshPreview();note('RECHARGE SELECTED — HOLD POSITION AND COMMIT TURN')};
 for(const k of ['laser','particle','missile'])$(k).addEventListener('change',()=>{rechargeQueued=false;if(state?.phase==='targeting')renderTargetChoices();if(!['laser','particle','missile'].some(x=>$(x).checked))note('NO WEAPONS SELECTED — STATIONARY COMMIT WILL RECHARGE')});
 $('arc').addEventListener('change',()=>draw());$('toggleArcs').onclick=()=>{showTacticalArcs=!showTacticalArcs;$('toggleArcs').textContent=showTacticalArcs?'HIDE ARCS':'SHOW ARCS';draw()};$('zoomIn').onclick=()=>{mapZoom=Math.min(1.8,mapZoom+.15);draw()};$('zoomOut').onclick=()=>{mapZoom=Math.max(.6,mapZoom-.15);draw()};$('center').onclick=()=>{mapZoom=1.45;draw()};$('help').onclick=()=>$('helpDialog').showModal();$('closeHelp').onclick=()=>$('helpDialog').close();
-$('map').onclick=e=>{if(!state||isSwarm(state))return;const bounds=$('map').getBoundingClientRect(),x=(e.clientX-bounds.left)*$('map').width/bounds.width,y=(e.clientY-bounds.top)*$('map').height/bounds.height,R=Math.max(8,Math.min(($('map').width-36)/(Math.sqrt(3)*(NQ+NR/2)),($('map').height-32)/(1.5*NR+.5)))*mapZoom,OX=$('map').width/2-Math.sqrt(3)*(NQ/2+NR/4)*R,OY=$('map').height/2-1.5*(NR-1)/2*R;let best=null,dist=Infinity;for(const side of activeSlots(state)){const sh=state.ships[side];if(sh.dead)continue;const px=OX+R*Math.sqrt(3)*(sh.q+sh.r/2),py=OY+R*1.5*sh.r,d=Math.hypot(x-px,y-py);if(d<dist){dist=d;best=side}}if(dist<R*1.2){inspectedSide=inspectedSide===best?null:best;render()}};
+$('map').onclick=e=>{if(!state||isSwarm(state))return;const bounds=$('map').getBoundingClientRect(),x=(e.clientX-bounds.left)*$('map').width/bounds.width,y=(e.clientY-bounds.top)*$('map').height/bounds.height,R=Math.max(8,Math.min(($('map').width-36)/(Math.sqrt(3)*(NQ+NR/2)),($('map').height-32)/(1.5*NR+.5)))*mapZoom,OX=$('map').width/2-Math.sqrt(3)*(NQ/2+NR/4)*R,OY=$('map').height/2-1.5*(NR-1)/2*R;let best=null,dist=Infinity;for(const side of activeSlots(state)){const sh=state.ships[side];if(sh.dead)continue;const px=OX+R*Math.sqrt(3)*(sh.q+sh.r/2),py=OY+R*1.5*sh.r,d=Math.hypot(x-px,y-py);if(d<dist){dist=d;best=side}}if(dist<R*1.2){inspectedSide=best===role?null:best;render()}};
 function refreshPreview(){if($('plan').value.length)rechargeQueued=false;if(state&&!animation)draw();$('moveChips').innerHTML=[...$('plan').value.toUpperCase()].map((m,i)=>'<span class="chip">'+(i+1)+': '+({F:'↑ FWD',L:'↖ LEFT',R:'↗ RIGHT'}[m]||'?')+'</span>').join('');if(!state||!role)return;const self=isSwarm(state)&&role==='guest'?(state.fleet?.[selectedSwarm]||state.ships.guest):state.ships[role];try{const p=$('plan').value.toUpperCase();const v=predict(self,p);$('preview').textContent='END HEX '+v.q+','+v.r+' · '+facingNames[v.d]+(self.stabilizer?' · HEADING MAY VARY':'')}catch(e){$('preview').textContent='INVALID VECTOR: '+e.message}updateMovementGuidance()}
 $('plan').addEventListener('input',refreshPreview);
 $('targetShip').addEventListener('change',()=>{if(state)render()});
