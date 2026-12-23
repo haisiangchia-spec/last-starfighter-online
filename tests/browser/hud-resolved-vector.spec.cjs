@@ -16,7 +16,7 @@ test('mobile Flight Command preserves an inspectable vector during Fire Control'
   const program=`
    const structuredClone=x=>JSON.parse(JSON.stringify(x));
    const $=id=>document.getElementById(id);
-   let role='host',state=null,locked=false, pilotNames={host:'Browser Test'},lastCommandSectionPhase=null;
+   let role='host',state=null,locked=false, pilotNames={host:'Browser Test'};
    ${core}
    ${guideSource}
    state=initial(false,531);
