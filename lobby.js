@@ -8,6 +8,11 @@ const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const roomCodePattern=/^[A-HJ-NP-Z2-9]{8}$/;
 const inviteUrl=code=>{const url=new URL('./index.html',location.href);url.search='';url.hash='room='+code;return url.toString()};
 let pendingInvite=null;
+let computerDb=null,computerAuth=null,addingComputer=false,computerReadyInFlight=false;
+const computerNames=['VECTOR','NOVA','ORION','PHANTOM','ECHO','NEBULA','COMET','RAPTOR','SPECTRE','QUASAR','BLAZE','TALON'];
+const generateComputerCallsign=()=>computerNames[crypto.getRandomValues(new Uint32Array(1))[0]%computerNames.length]+'-'+String(crypto.getRandomValues(new Uint32Array(1))[0]%100).padStart(2,'0')+' · CPU';
+async function computerSession(){if(!computerAuth){const app=initializeApp(firebaseConfig,'starfighter-ai-pilot');computerAuth=getAuth(app);computerDb=getFirestore(app);if(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('emulator')){connectAuthEmulator(computerAuth,'http://127.0.0.1:9099',{disableWarnings:true});connectFirestoreEmulator(computerDb,'127.0.0.1',8080)}}const credential=await signInAnonymously(computerAuth);return credential.user.uid}
+
 function randomSeed(){const seed=new Uint32Array(1);crypto.getRandomValues(seed);return seed[0]||1}
 function freshBattleSeed(previous){let next;do{next=randomSeed()}while(next===previous);return next}
 function coinFlip(){const b=new Uint32Array(1);crypto.getRandomValues(b);return (b[0]&1)===0}
@@ -69,16 +74,47 @@ function show(r){
  renderRoster('hostState',['host','host2'],r);renderRoster('guestState',['guest','guest2'],r);
  $('balanceState').textContent=host.length+' vs '+guest.length+(equal?' · BALANCED':' · UNEVEN — LAUNCH BLOCKED');
  $('balanceState').className=equal?'ok':'wait';
+ const canAddComputer=isRoomOwner(r)&&!equal&&host.length+guest.length<4&&Math.min(host.length,guest.length)<2;
+ $('computerOption').hidden=!canAddComputer;
+ $('addComputer').disabled=addingComputer;
  $('sessionState').textContent=launchPreparing?'PREPARING NEW BATTLE · RANDOMIZING FIELD':ready?'LAUNCH AVAILABLE · '+host.length+'v'+guest.length:blockers.join(' · ');
  if(launchPreparing){$('launch').disabled=true;$('launch').textContent='PREPARING NEW BATTLE';
   if(ready&&launchExpectedSeed!==null&&currentSeed(r)===launchExpectedSeed){launchPreparing=false;launchExpectedSeed=null;location.href='./online-battle.html#room='+room;return}
  }
+}
+async function ensureComputerReady(code,data){
+ if(!isRoomOwner(data)||computerReadyInFlight)return;
+ computerReadyInFlight=true;
+ try{const botUid=await computerSession();const slot=slots.find(x=>slotUid(data,x)===botUid);
+  if(slot&&!slotReady(data,slot))await updateDoc(doc(computerDb,'rooms',code),{[slot+'Ready']:true});
+ }catch(e){console.warn('Computer readiness check:',e)}finally{computerReadyInFlight=false}
+}
+async function addComputer(){
+ if(!room||!current||!isRoomOwner(current)||addingComputer)return;
+ const h=team(current,'host').length,g=team(current,'guest').length;
+ if(h===g||h+g>=4){notice('Computer pilot is only available while teams are uneven.');return}
+ addingComputer=true;$('addComputer').disabled=true;
+ try{
+  const computerUid=await computerSession(),name=generateComputerCallsign(),ref=doc(computerDb,'rooms',room);
+  await runTransaction(computerDb,async t=>{
+   const snap=await t.get(ref);if(!snap.exists())throw Error('Room no longer exists.');
+   const data=snap.data();if(slots.some(x=>slotUid(data,x)===computerUid))return;
+   const hosts=team(data,'host').length,guests=team(data,'guest').length;
+   if(hosts===guests)throw Error('Teams are now balanced. Computer not needed.');
+   const side=hosts<guests?'host':'guest',slot=(side==='host'?['host','host2']:['guest','guest2']).find(x=>!slotUid(data,x));
+   if(!slot)throw Error('No open slot for a computer pilot.');
+   t.update(ref,{[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid']:computerUid,[slot+'Name']:name});
+  });
+  notice('Computer pilot '+name+' assigned. Teams update automatically.');
+ }catch(e){error(e)}finally{addingComputer=false;if(current)show(current)}
 }
 function subscribe(code){unsubscribe?.();room=code;unsubscribe=onSnapshot(doc(db,'rooms',room),snap=>{
  if(!snap.exists()){notice('Room no longer exists.');return}
  const data=snap.data();role=slots.find(slot=>slotUid(data,slot)===uid);
  if(!role){notice('You are not a member of this room.');return}
  show(data);notice('Connected to room '+room+'. Lobby updates are live.');
+ // The room owner also keeps the AI account eligible for launch after seed changes.
+ ensureComputerReady(code,data);
  // Existing Firestore rules require ready flags; satisfy them invisibly on behalf
  // of each connected pilot. This is NOT a manual readiness step.
  if(!slotReady(data,role)){
@@ -141,7 +177,7 @@ $('lobbyAsteroids').addEventListener('change',saveScenario);
 $('scenarioChoice').addEventListener('change',saveScenario);
 
 $('pilotName').value=localStorage.getItem('starfighterPilotName')||'';
-$('create').onclick=createRoom;$('join').onclick=()=>joinRoom($('codeInput').value);
+$('create').onclick=createRoom;$('join').onclick=()=>joinRoom($('codeInput').value);$('addComputer').onclick=addComputer;
 $('pilotName').addEventListener('keydown',e=>{if(e.key==='Enter'&&pendingInvite){e.preventDefault();joinRoom(pendingInvite)}});
 $('codeInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();joinRoom($('codeInput').value)}});
 $('launch').onclick=async()=>{
