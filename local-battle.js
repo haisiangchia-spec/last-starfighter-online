@@ -240,7 +240,7 @@ function render(){
  set('asteroidSync',asteroids?'ASTEROID FIELD ACTIVE · '+state.asteroids.length+' ROCKS':'CLEAR SPACE');
  set('swarmScenario',scenario==='swarm'?'1v14 SWARM · VS COMPUTER':'1v1 DUEL · VS COMPUTER');
  set('hostOrder',ordersPhase?'PLOTTING':phase==='targeting'?'DECLARING TARGETS':'—');set('guestOrder','COMPUTER · AUTOMATIC');
- set('latestEvent',state.log?.[0]||'Mission active');set('log',(state.log||[]).join('\n'));
+ set('log',(state.log||[]).join('\n'));
  $('fleetStatus').hidden=scenario!=='swarm';
  if(scenario==='swarm')$('fleetStatus').innerHTML=Object.entries(state.fleet).map(([id,x])=>'<div class="fleet-ship enemy '+(x.dead?'lost':'')+'">'+id+' · '+(x.dead?'DESTROYED':x.q+','+x.r)+'</div>').join('');
  $('weaponTargetRows').innerHTML=phase==='targeting'?(blossomMode?blossomRows():firingTargets()):'';

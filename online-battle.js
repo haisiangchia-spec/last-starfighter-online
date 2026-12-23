@@ -964,7 +964,6 @@ function renderPhaseGuide(){
  $('moveCommitWrap').hidden=!movement;
  $('fireCommitWrap').hidden=movement;
  $('phaseHelp').textContent=movement?'Damage-adjusted limits and steering restrictions appear below.':phase==='targeting'?'Select the target for each weapon, then lock your assignments.':'Orders are locked; the battle result is shown on the starfield.';
- $('latestEvent').textContent=((state.log||[])[0]||'Awaiting combat transmissions.').replaceAll('KO-DAN','DECK FIGHTER');
  const self=isSwarm(state)&&role==='guest'?(state.fleet?.[selectedSwarm]||state.ships.guest):state.ships[role];
  const shipId=isSwarm(state)&&role==='guest'?(selectedSwarm||'SWARM FIGHTER'):role==='host'?'GS-01':role==='host2'?'GS-02':role==='guest'?'DF-01':'DF-02';
  $('quickTurn').textContent='TURN '+state.turn+' · '+(movement?'MOVEMENT':phase==='targeting'?'TARGETING':phase.toUpperCase());

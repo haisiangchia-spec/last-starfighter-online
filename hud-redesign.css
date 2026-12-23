@@ -66,7 +66,6 @@ small{color:var(--muted)!important}
 #hudDuel{margin-top:0}
 #swarmControls,#buildStatusPanel{display:none!important}
 #telemetryDetails:not([open]){display:none}
-#combatLogDetails .details-toggle{font-size:11px!important}
 @media(max-width:1100px){.hud-vessels{grid-template-columns:1fr}.hud-stats{gap:7px}}
 @media(max-width:900px){.hud-vessels{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){header{padding:11px 12px!important}.hud-vessels{grid-template-columns:1fr}.hud-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.hud-stat b{font-size:18px}.mapwrap{min-height:340px!important}.quick-status{font-size:10px!important}h1{font-size:19px!important}.bar{font-size:10px!important}}

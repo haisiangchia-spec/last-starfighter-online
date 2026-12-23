@@ -1391,7 +1391,7 @@ test('map legend and zoom tools are collapsed by default directly below the map'
 test('battle links force a fresh multiplayer HUD page containing collapsed map controls',()=>{
  const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
- assert.ok(lobby.includes('online-battle.html?ui=map-tools-accordion-v2#room='));
+ assert.ok(lobby.includes('online-battle.html?ui=mission-log-direct-v1#room='));
  assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
  assert.ok(html.includes('hud-redesign.css?v='));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
@@ -1590,4 +1590,16 @@ test('laser arc damage follows actual surviving mounts and destroyed ships are v
  assert.ok(js.includes("lasers<3?'offline'"));
  assert.ok(js.includes("ship.dead?' destroyed'"));
  assert.ok(css.includes('#hudDuel .hud-vessel.destroyed .hud-tile'));
+});
+
+test('mission log has one directly visible detailed log without a duplicate latest event',()=>{
+ for(const mode of ['online','local']){
+  const html=fs.readFileSync(path.join(__dirname,'../'+mode+'-battle.html'),'utf8');
+  const source=fs.readFileSync(path.join(__dirname,'../'+mode+'-battle.js'),'utf8');
+  assert.equal(html.split('id="log"').length-1,1);
+  assert.doesNotMatch(html,/latestEvent|combatLogDetails|Show full combat log|FULL COMBAT LOG/);
+  assert.doesNotMatch(source,/latestEvent|combatLogDetails/);
+  if(mode==='online')assert.match(html,/<summary class="bar panel-accordion-header">▤ MISSION LOG<\/summary><div class="panel-accordion-content"><div id="log" class="log">/);
+  else assert.match(html,/<div class="bar">COMBAT TRANSMISSIONS<\/div><div id="log" class="log">/);
+ }
 });
