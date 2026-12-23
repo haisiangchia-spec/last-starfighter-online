@@ -189,3 +189,6 @@ small{color:var(--muted)!important}
 @media(max-width:520px){
  .battle-left .mapwrap{height:clamp(240px,75vw,320px);min-height:0!important}
 }
+
+/* Resolved movement remains inspectable during targeting without allowing edits. */
+#flightCommandPanel #plan[readonly]{opacity:1!important;color:var(--text)!important;-webkit-text-fill-color:var(--text)!important;cursor:default}
