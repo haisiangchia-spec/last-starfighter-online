@@ -48,7 +48,7 @@ function openShipChoice(request,roomData=null){
  $('shipChoiceTitle').textContent=request.mode==='create'?'CREATE ROOM · CHOOSE SHIP':'JOIN ROOM · CHOOSE SHIP';
  $('shipChoiceHelp').textContent=request.mode==='create'?'Your choice determines the first team in the new room.':'Select an available team; full teams cannot accept new pilots.';
  for(const [side,count,button,label] of [['host',h,'chooseGunstar','gunstarAvailability'],['guest',g,'chooseDeckFighter','deckAvailability']]){
-  $(button).disabled=count>=2;$(label).textContent=count>=2?'FULL · 2 / 2':count+' / 2 PILOTS · AVAILABLE';
+  $(button).disabled=count>=2;$(button).hidden=count>=2;$(label).textContent=count>=2?'FULL · 2 / 2':count+' / 2 PILOTS · AVAILABLE';
  }
  $('shipChoiceError').textContent='';
  $('shipChoiceDialog').showModal();
@@ -72,12 +72,12 @@ async function selectShip(side){
   if(request.mode==='join'){
    try{
     const snap=await getDoc(doc(db,'rooms',request.code));
-    if(snap.exists()){const r=snap.data();$('chooseGunstar').disabled=team(r,'host').length>=2;$('chooseDeckFighter').disabled=team(r,'guest').length>=2;
+    if(snap.exists()){const r=snap.data();$('chooseGunstar').disabled=team(r,'host').length>=2;$('chooseDeckFighter').disabled=team(r,'guest').length>=2;$('chooseGunstar').hidden=team(r,'host').length>=2;$('chooseDeckFighter').hidden=team(r,'guest').length>=2;
      $('gunstarAvailability').textContent=team(r,'host').length>=2?'FULL · 2 / 2':team(r,'host').length+'/2 PILOTS · AVAILABLE';
      $('deckAvailability').textContent=team(r,'guest').length>=2?'FULL · 2 / 2':team(r,'guest').length+'/2 PILOTS · AVAILABLE'}
    }catch(refreshError){console.warn('Unable to refresh team occupancy',refreshError);
-    $('chooseGunstar').disabled=false;$('chooseDeckFighter').disabled=false}
-  }else{$('chooseGunstar').disabled=false;$('chooseDeckFighter').disabled=false}
+    $('chooseGunstar').disabled=false;$('chooseDeckFighter').disabled=false;$('chooseGunstar').hidden=false;$('chooseDeckFighter').hidden=false}
+  }else{$('chooseGunstar').disabled=false;$('chooseDeckFighter').disabled=false;$('chooseGunstar').hidden=false;$('chooseDeckFighter').hidden=false}
  }finally{shipChoiceBusy=false;$('cancelShipChoice').disabled=false}
 }
 
