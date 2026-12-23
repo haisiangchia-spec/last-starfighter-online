@@ -8,10 +8,23 @@ const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const roomCodePattern=/^[A-HJ-NP-Z2-9]{8}$/;
 const inviteUrl=code=>{const url=new URL('./index.html',location.href);url.search='';url.hash='room='+code;return url.toString()};
 let pendingInvite=null;
-let computerDb=null,computerAuth=null,addingComputer=false,computerReadyInFlight=false;
+let computerSessions=new Map(),addingComputer=false,computerReadyInFlight=false;
 const computerNames=['VECTOR','NOVA','ORION','PHANTOM','ECHO','NEBULA','COMET','RAPTOR','SPECTRE','QUASAR','BLAZE','TALON'];
 const generateComputerCallsign=()=>computerNames[crypto.getRandomValues(new Uint32Array(1))[0]%computerNames.length]+'-'+String(crypto.getRandomValues(new Uint32Array(1))[0]%100).padStart(2,'0')+' · CPU';
-async function computerSession(){if(!computerAuth){const app=initializeApp(firebaseConfig,'starfighter-ai-pilot');computerAuth=getAuth(app);computerDb=getFirestore(app);if(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('emulator')){connectAuthEmulator(computerAuth,'http://127.0.0.1:9099',{disableWarnings:true});connectFirestoreEmulator(computerDb,'127.0.0.1',8080)}}const credential=await signInAnonymously(computerAuth);return credential.user.uid}
+async function computerSession(index=0){
+ let session=computerSessions.get(index);
+ if(!session){
+  const app=initializeApp(firebaseConfig,index===0?'starfighter-ai-pilot':'starfighter-ai-pilot-2');
+  const auth=getAuth(app),db=getFirestore(app);
+  if(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('emulator')){
+   connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
+   connectFirestoreEmulator(db,'127.0.0.1',8080);
+  }
+  session={auth,db};computerSessions.set(index,session);
+ }
+ const credential=await signInAnonymously(session.auth);
+ return {...session,uid:credential.user.uid};
+}
 
 function randomSeed(){const seed=new Uint32Array(1);crypto.getRandomValues(seed);return seed[0]||1}
 function freshBattleSeed(previous){let next;do{next=randomSeed()}while(next===previous);return next}
@@ -85,8 +98,11 @@ function show(r){
 async function ensureComputerReady(code,data){
  if(!isRoomOwner(data)||computerReadyInFlight)return;
  computerReadyInFlight=true;
- try{const botUid=await computerSession();const slot=slots.find(x=>slotUid(data,x)===botUid);
-  if(slot&&!slotReady(data,slot))await updateDoc(doc(computerDb,'rooms',code),{[slot+'Ready']:true});
+ try{
+  for(let i=0;i<2;i++){
+   const bot=await computerSession(i),slot=slots.find(x=>slotUid(data,x)===bot.uid);
+   if(slot&&!slotReady(data,slot))await updateDoc(doc(bot.db,'rooms',code),{[slot+'Ready']:true});
+  }
  }catch(e){console.warn('Computer readiness check:',e)}finally{computerReadyInFlight=false}
 }
 async function addComputer(){
@@ -95,17 +111,23 @@ async function addComputer(){
  if(h===g||h+g>=4){notice('Computer pilot is only available while teams are uneven.');return}
  addingComputer=true;$('addComputer').disabled=true;
  try{
-  const computerUid=await computerSession(),name=generateComputerCallsign(),ref=doc(computerDb,'rooms',room);
-  await runTransaction(computerDb,async t=>{
-   const snap=await t.get(ref);if(!snap.exists())throw Error('Room no longer exists.');
-   const data=snap.data();if(slots.some(x=>slotUid(data,x)===computerUid))return;
-   const hosts=team(data,'host').length,guests=team(data,'guest').length;
-   if(hosts===guests)throw Error('Teams are now balanced. Computer not needed.');
-   const side=hosts<guests?'host':'guest',slot=(side==='host'?['host','host2']:['guest','guest2']).find(x=>!slotUid(data,x));
-   if(!slot)throw Error('No open slot for a computer pilot.');
-   t.update(ref,{[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid']:computerUid,[slot+'Name']:name});
-  });
-  notice('Computer pilot '+name+' assigned. Teams update automatically.');
+  let assigned=false,assignedName='';
+  for(let i=0;i<2;i++){
+   const bot=await computerSession(i),name=generateComputerCallsign(),ref=doc(bot.db,'rooms',room);
+   const result=await runTransaction(bot.db,async t=>{
+    const snap=await t.get(ref);if(!snap.exists())throw Error('Room no longer exists.');
+    const data=snap.data();if(slots.some(x=>slotUid(data,x)===bot.uid))return false;
+    const hosts=team(data,'host').length,guests=team(data,'guest').length;
+    if(hosts===guests)throw Error('Teams are now balanced. Computer not needed.');
+    const side=hosts<guests?'host':'guest',slot=(side==='host'?['host','host2']:['guest','guest2']).find(x=>!slotUid(data,x));
+    if(!slot)throw Error('No open slot for a computer pilot.');
+    t.update(ref,{[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid']:bot.uid,[slot+'Name']:name});
+    return true;
+   });
+   if(result){assigned=true;assignedName=name;break}
+  }
+  if(!assigned)throw Error('Both computer pilot slots are already occupied.');
+  notice('Computer pilot '+assignedName+' assigned. Teams update automatically.');
  }catch(e){error(e)}finally{addingComputer=false;if(current)show(current)}
 }
 function subscribe(code){unsubscribe?.();room=code;unsubscribe=onSnapshot(doc(db,'rooms',room),snap=>{
