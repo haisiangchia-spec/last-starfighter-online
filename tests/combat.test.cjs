@@ -1359,7 +1359,7 @@ test('movement controls sit immediately beneath the tactical map on multiplayer 
  const move=online.indexOf('id="movementControls"');
  const commit=online.indexOf('id="moveCommitWrap"');
  const fire=online.indexOf('FIRE CONTROL',cmd);
- const telemetry=online.indexOf('class="panel telemetry-panel"');
+ const telemetry=online.indexOf('id="detailedSystemsSection"');
  const sidebar=online.indexOf('<aside class="right">');
  assert.ok(map>=0&&cmd>map&&move>cmd&&commit>move&&fire>commit&&telemetry>fire&&sidebar>telemetry);
  assert.equal((online.match(/id="movementControls"/g)||[]).length,1);
@@ -1389,7 +1389,7 @@ test('battle links force a fresh multiplayer HUD page containing collapsed map c
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
  assert.ok(lobby.includes('online-battle.html?ui=map-tools-accordion-v2#room='));
  assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
- assert.ok(html.includes('hud-redesign.css?v=5'));
+ assert.ok(html.includes('hud-redesign.css?v=6'));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
 });
 
