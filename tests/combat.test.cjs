@@ -156,14 +156,14 @@ test('damage reports include system changes and printed table result',()=>{
  assert.ok(events.some(x=>x.includes('DAMAGE')&&x.includes('TABLE')));
  assert.ok(events.some(x=>x.includes('GS-01 DAMAGE RESULT:')));
 });
-test('ship status cards contain detailed damage and survival fields',()=>{
+test('ship status icons retain every important movement weapon and crew system',()=>{
  const hud=source.slice(source.indexOf('function hudCrewStatus('),source.indexOf('function render()'));
- for(const label of ['FUSELAGE DAMAGE','ENGINE DAMAGE','MOBILITY ARCS LOST','VECTOR SYSTEMS LOST','STEERING','SPEED LOCK','LASER MOUNTS','PARTICLE CANNON','MISSILE RACK','PHOTON AMMO','FIRE CHANNELS','TARGETING PENALTY','PILOT','GUNNER','FIRE STATUS','LIFE SUPPORT','NEXT-TURN DAMAGE','ASTEROID CHECKS','HULL STATUS']){
-  assert.ok(hud.includes(label),'Missing HUD diagnostic '+label);
+ for(const label of ['HULL','ENGINE','STEERING','SPEED','STABILIZER','LASERS','PARTICLE','PHOTON','FIRE ARCS','CHANNELS','TARGET','PILOT','GUNNER','LIFE SUPPORT','NEXT TURN','ASTEROIDS','FIRE STATUS']){
+  assert.ok(hud.includes(label),'Missing HUD icon '+label);
  }
- const page=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
- assert.doesNotMatch(page,/id="detailedSystemsSection"/);
- assert.match(page,/id="shipStatusSection"/);
+ const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ assert.doesNotMatch(html,/id="detailedSystemsSection"/);
+ assert.match(html,/id="shipStatusSection"/);
 });
 
 test('original damage narration reports fuselage and engine effects',()=>{
@@ -1544,7 +1544,7 @@ test('complete tactical diagnostics live on own and enemy ship cards, without De
  assert.ok(js.includes("hudCard(role,self,false)"));
  assert.ok(js.includes('hudCard(chosen,state.ships[chosen],!friendly,friendly)'));
  assert.ok(js.includes("hudSystemDetails(slot,ship)"));
- assert.ok(js.includes("['FIRE CHANNELS',channels+'/3'"));
+ assert.ok(js.includes("'CHANNELS','POWERED GROUPS'"));
  assert.ok(!js.includes("$('flightDetail')"));
  assert.ok(html.includes('hud-redesign.css?v=13'));
 });
@@ -1559,4 +1559,18 @@ test('selected ship inspector supports friend and enemy alongside permanent own 
  assert.ok(js.includes('hudCard(chosen,state.ships[chosen],!friendly,friendly)'));
  assert.ok(js.includes("selector.onchange=()=>{inspectedSide=selector.value;updateHudVessels()}"));
  assert.ok(css.includes('.hud-vessel.friendly'));
+});
+
+test('all system damage is shown in red icon states with visible mechanical constraints',()=>{
+ const js=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ const css=fs.readFileSync(path.join(__dirname,'../hud-redesign.css'),'utf8');
+ assert.ok(js.includes("hudGroup('VECTOR / MOVEMENT',movement)"));
+ assert.ok(js.includes("hudGroup('WEAPONS / FIRE ARCS',weapons)"));
+ assert.ok(js.includes("hudGroup('CREW / SURVIVAL',crew)"));
+ assert.ok(js.includes("hudTile([icon,value,label,detail,condition='ok'])"));
+ assert.ok(js.includes("hudGroup('CORE',core)"));
+ assert.ok(!js.includes('hudSystemDetails('));
+ assert.ok(!js.includes('hud-card-details'));
+ assert.ok(css.includes('#hudDuel .hud-tile.damaged,#hudDuel .hud-tile.offline'));
+ assert.ok(css.includes('#ed5361'));
 });
