@@ -1504,3 +1504,18 @@ test('Flight Command automatically closes when targeting opens Fire Control',()=
  assert.ok(js.includes("if(phase==='targeting'){$('flightCommandPanel').open=false;$('fireControlSection').open=true}"));
  assert.ok(js.includes("if(movement){$('flightCommandPanel').open=true;$('fireControlSection').open=false}"));
 });
+
+test('committed movement stays visible in targeting and highlight stays over resolved ship',()=>{
+ const js=fs.readFileSync(path.join(__dirname,'../online-battle.js'),'utf8');
+ const page=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ assert.ok(js.includes(" $('movementControls').hidden=false;"));
+ assert.ok(js.includes("if(state.phase==='targeting')$('plan').value=state.movementOrders?.[role]?.plan||'';"));
+ assert.ok(js.includes(" $('plan').readOnly=!canEdit;"));
+ assert.ok(js.includes("if(state.phase==='targeting')$('preview').textContent='FINAL HEX '"));
+ assert.ok(js.includes("const resolvedTargeting=state.phase==='targeting'&&role"));
+ assert.ok(js.includes("if(previewing){try{projected=predict(pilot,"));
+ assert.ok(js.includes("const actual=resolvedTargeting?(positions?.[role]||state.ships[role]):highlightedShip"));
+ assert.ok(js.includes("hexPaint(actual.q,actual.r,null,'#6bf9db',2.4)"));
+ assert.ok(!js.includes("hexPaint(projected.q,projected.r,'rgba(25,79,77,.36)'"));
+ assert.ok(page.includes('online-battle.js?v=208'));
+});
