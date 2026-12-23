@@ -934,9 +934,15 @@ function updateMovementGuidance(){
  $('clearPlan').disabled=!canEdit||!plan.length;
  $('plan').disabled=!canEdit;
 }
+let lastCommandSectionPhase=null;
 function renderPhaseGuide(){
  if(!state||!role)return;
  const phase=state.phase,movement=phase==='orders';
+ if(phase!==lastCommandSectionPhase){
+  if(phase==='targeting')$('fireControlSection').open=true;
+  if(movement){$('flightCommandPanel').open=true;$('fireControlSection').open=false}
+  lastCommandSectionPhase=phase;
+ }
  $('movementControls').hidden=!movement;
  $('arcSettings').hidden=!movement;
  $('swarmControls').hidden=!movement||!(isSwarm(state)&&role==='guest');
