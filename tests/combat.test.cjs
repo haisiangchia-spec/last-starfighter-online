@@ -1391,7 +1391,7 @@ test('map legend and zoom tools are collapsed by default directly below the map'
 test('battle links force a fresh multiplayer HUD page containing collapsed map controls',()=>{
  const lobby=fs.readFileSync(path.join(__dirname,'../lobby.js'),'utf8');
  const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
- assert.ok(lobby.includes('online-battle.html?ui=mission-log-direct-v1#room='));
+ assert.ok(lobby.includes('online-battle.html?ui=paced-combat-log-v1#room='));
  assert.ok(html.includes('<details id="mapToolsDetails" class="map-tools-accordion"'));
  assert.ok(html.includes('hud-redesign.css?v='));
  assert.ok(!html.includes('<details id="mapToolsDetails" class="map-tools-accordion" open'));
@@ -1600,6 +1600,51 @@ test('mission log has one directly visible detailed log without a duplicate late
   assert.doesNotMatch(html,/latestEvent|combatLogDetails|Show full combat log|FULL COMBAT LOG/);
   assert.doesNotMatch(source,/latestEvent|combatLogDetails/);
   if(mode==='online')assert.match(html,/<summary class="bar panel-accordion-header">▤ MISSION LOG<\/summary><div class="panel-accordion-content"><div id="log" class="log">/);
-  else assert.match(html,/<div class="bar">COMBAT TRANSMISSIONS<\/div><div id="log" class="log">/);
+  else assert.match(html,/<summary class="bar">MISSION LOG<\/summary><div id="log" class="log">/);
  }
+});
+
+test('all actual firing rolls have exact replay event indices in all scenarios',()=>{
+ for(const mode of ['duel','doubles','swarm']){
+  const s=mode==='duel'?c.initial(false):mode==='doubles'?c.initialDoubles(false):c.initialSwarm(false);
+  s.ships.host.q=8;s.ships.host.r=6;s.ships.host.d=0;
+  s.ships.guest.q=9;s.ships.guest.r=6;s.ships.guest.d=3;
+  if(mode==='doubles'){s.ships.host2.q=8;s.ships.host2.r=7;s.ships.guest2.q=9;s.ships.guest2.r=7;}
+  if(mode==='swarm'){const f=Object.values(s.fleet)[0];f.q=9;f.r=6;f.d=3;}
+  const o=Object.fromEntries(Object.keys(s.ships).map(slot=>[slot,{plan:'',fire:'laser+particle+missile',arc:0}]));
+  const next=c.apply(s,o,'fire');
+  assert.ok(next.lastVolley.shots.length,mode);
+  for(const shot of next.lastVolley.shots){
+   assert.match(next.lastVolley.events[shot.eventIndex],/\d\+\d(?:=\d+)?\s+VS\s+\d+.*(?:HIT|MISS)\b/,mode);
+  }
+ }
+});
+test('fire replay releases one logged event at a time and completes only after the final delay',async()=>{
+ const {runFirePlayback,firePlaybackEvents,playbackDelay}=await import('../combat-playback.js');
+ const before={log:['PRIOR TURN']};
+ const shot={eventIndex:1,kind:'laser',hit:true};
+ const after={lastVolley:{events:['TURN 1','LASER 2D6 4+4=8 VS 5: HIT','DAMAGE RED 3 WHITE 2','DAMAGE RESULT: FUSELAGE 0 → 3'],shots:[shot]},winner:'STAR LEAGUE'};
+ const beats=firePlaybackEvents(before,after);
+ assert.equal(beats[1].shot,shot);assert.equal(beats[2].shot,null);
+ assert.ok(playbackDelay(beats[1])>=1200);assert.ok(playbackDelay(beats[2])>=1000);
+ const pending=[],revealed=[];let finished=false;
+ runFirePlayback({before,after,onEvent:b=>revealed.push(b.line),onComplete:()=>finished=true,schedule:(fn,ms)=>{pending.push({fn,ms});return pending.length},unschedule:()=>{}});
+ assert.equal(revealed.length,0);
+ for(let i=0;i<beats.length;i++){pending.shift().fn();assert.equal(revealed.length,i+1);assert.equal(finished,false);}
+ pending.shift().fn();assert.equal(finished,true);
+ assert.equal(revealed.at(-1),'BATTLE OVER: STAR LEAGUE');
+});
+test('mission log precedes ship status and opens as firing commands close',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../online-battle.html'),'utf8');
+ assert.ok(html.indexOf('id="missionLogSection"')<html.indexOf('id="shipStatusSection"'));
+ assert.match(source,/function openFiringLog\(\)\{[\s\S]*?\$\('fireControlSection'\)\.open=false;\$\('missionLogSection'\)\.open=true/);
+ assert.match(source,/if\(fireReplay\)\{draw\(\);return\}/);
+});
+
+test('mission log styles actual firing outcomes separately from red subsystem damage',async()=>{
+ const {combatLogTone}=await import('../combat-playback.js');
+ assert.equal(combatLogTone('STAR LEAGUE LASER 1 2D6 5+4=9 VS 6: HIT'),'hit');
+ assert.equal(combatLogTone('KO-DAN LASER 2 2D6 1+2=3 VS 8: MISS'),'miss');
+ for(const line of ['DAMAGE RED 2 WHITE 4 → TABLE 2: E1,N','GS-01 DAMAGE RESULT: ENGINE 0 → 1','DF-01 WEAPON DESTROYED: LASER','HOST PILOT UNCONSCIOUS NEXT TURN'])assert.equal(combatLogTone(line),'damage');
+ assert.equal(combatLogTone('TURN 3'),'phase');
 });

@@ -216,7 +216,7 @@ for(const size of [1,2])test('real Firebase emulator human '+size+'v'+size+' sea
     }
    }
    for(const {page} of pilots){
-    await expect(page.locator('#turn')).toHaveText(String(round+1),{timeout:30000});
+    await expect(page.locator('#turn')).toHaveText(String(round+1),{timeout:60000});
     await expect(page.locator('#targetingPanel')).toBeHidden();
    }
   }
@@ -350,7 +350,7 @@ for(const size of [1,2])test('release gate: real '+size+'v'+size+' completes fro
      await expect(page.locator('#submit')).toHaveText('LOCK WEAPON TARGETS');
     }
     for(const {page} of pilots)await page.locator('#submit').click();
-    for(const {page} of pilots)await expect(page.locator('#turn')).toHaveText(String(round+1),{timeout:30000});
+    for(const {page} of pilots)await expect(page.locator('#turn')).toHaveText(String(round+1),{timeout:60000});
    }else{
     for(let i=0;i<pilots.length;i++){
      const page=pilots[i].page;
@@ -396,7 +396,7 @@ for(const localScenario of ['duel','swarm'])test('shared multiplayer battle UI w
  await expect(page.locator('#targetingPanel')).toBeVisible();
  await expect(page.locator('#submit')).toHaveText('LOCK WEAPON TARGETS');
  await page.locator('#submit').click();
- await expect(page.locator('#turn')).toHaveText('2');
+ await expect(page.locator('#turn')).toHaveText('2',{timeout:75000});
  await expect(page.locator('#movementControls')).toBeVisible();
  await expect(page.locator('#targetingPanel')).toBeHidden();
  expect(errors).toEqual([]);

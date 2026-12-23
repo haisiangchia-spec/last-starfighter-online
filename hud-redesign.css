@@ -267,3 +267,13 @@ small{color:var(--muted)!important}
    visible for post-battle inspection, but never imply that it can fire. */
 #hudDuel .hud-vessel.destroyed{border-color:#ed5361}
 #hudDuel .hud-vessel.destroyed .hud-tile{border-color:#ed5361!important;background:#481e29!important;color:#ff9ca7!important}
+
+/* Pace the readable firing transcript without changing map dimensions. */
+.live-combat-event{padding:3px 0;overflow-wrap:anywhere}
+.previous-combat-events{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);opacity:.75}
+
+.combat-log-line{padding:4px 6px;border-left:2px solid transparent;overflow-wrap:anywhere;white-space:pre-wrap}
+.combat-log-line.combat-log-damage{color:#ffd0d9;background:#411f2a;border-left-color:#ff5c77}
+.combat-log-line.combat-log-hit{color:#aaffcb;border-left-color:#55cfa5}
+.combat-log-line.combat-log-miss{color:#91aaba}
+.combat-log-line.combat-log-phase{color:#ffc65b;font-weight:700}

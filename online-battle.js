@@ -1,3 +1,4 @@
+import {runFirePlayback,createLiveLog,renderCombatLog,unlockCombatAudio,playCombatSound} from './combat-playback.js?v=1';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInAnonymously,connectAuthEmulator} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getFirestore,connectFirestoreEmulator,doc,getDoc,setDoc,updateDoc,writeBatch,onSnapshot,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
@@ -420,7 +421,7 @@ function applyDoubles(s,orders,stage='full'){
      if(!preview){events.push(label+' PHOTON MISSILE → '+chosen+' NO FIRING SOLUTION');continue}
      const seed=s.turn*2654435761+battleSlots.indexOf(slot)*739+index++*7331+kind.length*131;
      const d1=roll(seed),d2=roll(seed+517),hit=d1+d2>=preview.toHit;
-     shots.push({side:slot,kind,hit,from:{q:ship.q,r:ship.r},to:rockTarget});
+     shots.push({eventIndex:events.length,side:slot,kind,hit,from:{q:ship.q,r:ship.r},to:rockTarget});
      events.push(label+' PHOTON MISSILE → '+chosen+' 2D6 '+d1+'+'+d2+' VS '+preview.toHit+' '+(hit?'HIT':'MISS'));
      if(hit)missileBlast(out,rocks,rockTarget,hits,events,slot);
      ship.missiles--;
@@ -436,7 +437,7 @@ function applyDoubles(s,orders,stage='full'){
     const d1=roll(seed),d2=roll(seed+517);
     const threshold=weapons[kind].base+Math.max(1,range)-1+Math.min(4,Math.max(ship.aim||0,Math.floor((ship.engine||0)/2),Math.floor((ship.hull||0)/4)))+(enemy.lastMove===0?-1:0)+(rocks.has(rockKey(ship.q,ship.r))?1:0)+(rocks.has(rockKey(enemy.q,enemy.r))?1:0);
     const hit=d1+d2>=threshold;
-    shots.push({side:slot,kind,hit,from:{q:ship.q,r:ship.r},to:{q:enemy.q,r:enemy.r}});
+    shots.push({eventIndex:events.length,side:slot,kind,hit,from:{q:ship.q,r:ship.r},to:{q:enemy.q,r:enemy.r}});
     events.push(label+' '+kind.toUpperCase()+' → '+chosen.toUpperCase()+' 2D6 '+d1+'+'+d2+' VS '+threshold+' '+(hit?'HIT':'MISS'));
     if(hit){
      if(kind==='missile')missileBlast(out,rocks,enemy,hits,events,slot);else hits[chosen].push(kind);
@@ -452,7 +453,7 @@ function applyDoubles(s,orders,stage='full'){
  // A pilot casualty alone does not eliminate a fighter: the hull must be destroyed or leave the starfield.
  const defeated=side=>battleSlots.filter(x=>teamSide(x)===side).every(x=>out.ships[x].dead||out.ships[x].pilot>=6);
  out.winner=defeated('host')&&defeated('guest')?'DRAW':defeated('host')?'KO-DAN':defeated('guest')?'STAR LEAGUE':null;
- out.lastVolley={turn:s.turn,shots};out.turn++;out.phase=out.winner?'finished':'orders';
+ out.lastVolley={turn:s.turn,shots,events:[...events]};out.turn++;out.phase=out.winner?'finished':'orders';
  out.submitted=Object.fromEntries(battleSlots.map(x=>[x,false]));
  out.log=[...events,...s.log].slice(0,120);if(out.winner)out.log.unshift('BATTLE OVER: '+out.winner);
  return out;
@@ -518,7 +519,7 @@ function apply(s,orders,stage='full'){
      if(!preview){events.push(label+' PHOTON MISSILE: NO FIRING SOLUTION');continue}
      const [d1,d2]=dice(s.turn,side,kind,shotIndex++);
      const hit=d1+d2>=preview.toHit;
-     shots.push({side,kind,hit,from:{q:ship.q,r:ship.r},to:rockTarget});
+     shots.push({eventIndex:events.length,side,kind,hit,from:{q:ship.q,r:ship.r},to:rockTarget});
      events.push(label+' PHOTON MISSILE → '+chosen+' 2D6 '+d1+'+'+d2+' VS '+preview.toHit+': '+(hit?'HIT':'MISS'));
      if(hit)missileBlast(out,firingRocks,rockTarget,hits,events,side);
      ship.missiles--;events.push(label+' PHOTON MISSILE EXPENDED · '+ship.missiles+' REMAINING');
@@ -529,11 +530,11 @@ function apply(s,orders,stage='full'){
     if(firingBlocked(ship,enemy,rocks)){events.push(label+' '+kind.toUpperCase()+' '+(i+1)+': ASTEROID BLOCKS LINE OF SIGHT');continue}
     if(range>weaponData[kind].range||!arcAllows(ship,enemy,arc)){events.push(label+' '+kind.toUpperCase()+' '+(i+1)+': NO FIRING SOLUTION ('+range+' HEXES / ARC)');continue}
     const [d1,d2]=dice(s.turn,side,kind,shotIndex++),target=weaponData[kind].base+Math.max(1,range)-1+Math.min(4,Math.max(ship.aim||0,Math.floor((ship.engine||0)/2),Math.floor((ship.hull||0)/4)))+(enemy.lastMove===0?-1:0)+(rocks.has(rockKey(ship.q,ship.r))?1:0)+(rocks.has(rockKey(enemy.q,enemy.r))?1:0),hit=d1+d2>=target;
-    shots.push({side,kind,hit,from:{q:ship.q,r:ship.r},to:{q:enemy.q,r:enemy.r}});
+    shots.push({eventIndex:events.length,side,kind,hit,from:{q:ship.q,r:ship.r},to:{q:enemy.q,r:enemy.r}});
+    events.push(label+' '+kind.toUpperCase()+' '+(i+1)+' 2D6 '+d1+'+'+d2+'='+ (d1+d2)+' VS '+target+': '+(hit?'HIT':'MISS'));
     if(hit){
      if(kind==='missile')missileBlast(out,firingRocks,enemy,hits,events,side);else hits[enemySide].push(kind);
     }
-    events.push(label+' '+kind.toUpperCase()+' '+(i+1)+' 2D6 '+d1+'+'+d2+'='+ (d1+d2)+' VS '+target+': '+(hit?'HIT':'MISS'));
     if(kind==='missile'){ship.missiles--;events.push(label+' PHOTON MISSILE EXPENDED · '+ship.missiles+' REMAINING')}
    }
   }
@@ -546,7 +547,7 @@ function apply(s,orders,stage='full'){
  for(const side of ['host','guest'])endTurnDamageOnline(out.ships[side],s.turn,side,events);
  const a=out.ships.host,b=out.ships.guest;
  out.winner=(a.dead||a.pilot>=6)&&(b.dead||b.pilot>=6)?'DRAW':a.dead||a.pilot>=6?'KO-DAN':b.dead||b.pilot>=6?'STAR LEAGUE':null;
- out.lastVolley={turn:s.turn,shots};out.turn++;out.phase=out.winner?'finished':'orders';out.submitted={host:false,guest:false};
+ out.lastVolley={turn:s.turn,shots,events:[...events]};out.turn++;out.phase=out.winner?'finished':'orders';out.submitted={host:false,guest:false};
  out.log=[...events,...s.log].slice(0,90);if(out.winner)out.log.unshift(`BATTLE OVER: ${out.winner}`);
  return out;
 }
@@ -595,7 +596,7 @@ function applySwarm(s,orders,stage='full'){
   const base=kind==='laser'?(side==='guest'?4:3):kind==='particle'?4:5;
   const a=roll(s.turn*733+index*79+(side==='host'?17:41)),b=roll(s.turn*1181+index*103+(side==='host'?23:53));
   const target=base+range-1+Math.min(4,attacker.aim||0)+(defender.lastMove===0?-1:0)+(rocks.has(rockKey(attacker.q,attacker.r))?1:0)+(rocks.has(rockKey(defender.q,defender.r))?1:0),hit=a+b>=target;
-  shots.push({side,kind,hit,from:{q:attacker.q,r:attacker.r},to:{q:defender.q,r:defender.r}});
+  shots.push({eventIndex:events.length,side,kind,hit,from:{q:attacker.q,r:attacker.r},to:{q:defender.q,r:defender.r}});
   events.push(id+' '+kind.toUpperCase()+' → '+targetId+': '+a+'+'+b+' VS '+target+' '+(hit?'HIT':'MISS'));
   if(hit){
    if(kind==='missile'){
@@ -704,7 +705,7 @@ function applySwarm(s,orders,stage='full'){
      if(!preview)continue;
      const shotIndex=idx++,a=roll(s.turn*733+shotIndex*79+17),b=roll(s.turn*1181+shotIndex*103+23);
      const hit=a+b>=preview.toHit;
-     shots.push({side:'host',kind:'missile',hit,from:{q:gun.q,r:gun.r},to:rockTarget});
+     shots.push({eventIndex:events.length,side:'host',kind:'missile',hit,from:{q:gun.q,r:gun.r},to:rockTarget});
      events.push('GS-01 PHOTON MISSILE → '+chosen+': '+a+'+'+b+' VS '+preview.toHit+' '+(hit?'HIT':'MISS'));
      if(hit){
       for(const [id,ship] of [['host',gun],...live()]){
@@ -746,13 +747,13 @@ function applySwarm(s,orders,stage='full'){
  const fleetGone=activeFleet(out).length===0;
  const gunLost=gun.dead||gun.pilot>=6;
  out.winner=gunLost&&fleetGone?'DRAW':gunLost?'KO-DAN':fleetGone?'STAR LEAGUE':null;
- out.lastVolley={turn:s.turn,shots};out.turn++;out.phase=out.winner?'finished':'orders';out.submitted={host:false,guest:false};
+ out.lastVolley={turn:s.turn,shots,events:[...events]};out.turn++;out.phase=out.winner?'finished':'orders';out.submitted={host:false,guest:false};
  out.log=[...(out.winner?['BATTLE OVER: '+out.winner]:[]),...events,...s.log].slice(0,150);
  return out;
 }
 function arcAllowsSwarm(ship,enemy,arc){const relative=(facingToTarget(ship,enemy)-ship.d+6)%6;return ({0:[5,0,1],1:[0,1,2],5:[4,5,0],3:[2,3,4]})[arc]?.includes(relative)===true}
 
-let visualEffects=null;function draw(positions=null){const c=$('map'),ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);const R=Math.max(8,Math.min((c.width-36)/(Math.sqrt(3)*(NQ+NR/2)),(c.height-32)/(1.5*NR+.5)))*mapZoom,OX=c.width/2-Math.sqrt(3)*(NQ/2+NR/4)*R,OY=c.height/2-1.5*(NR-1)/2*R;const point=(q,r)=>[OX+R*Math.sqrt(3)*(q+r/2),OY+R*1.5*r];const hexPaint=(q,r,fill,stroke='#1e4d63',width=1)=>{const [x,y]=point(q,r);ctx.beginPath();for(let i=0;i<6;i++){const a=Math.PI/3*i+Math.PI/6,px=x+R*.97*Math.cos(a),py=y+R*.97*Math.sin(a);i?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke()};for(let q=0;q<NQ;q++)for(let r=0;r<NR;r++){const [x,y]=point(q,r);ctx.beginPath();for(let i=0;i<6;i++){const a=Math.PI/180*(60*i-30),px=x+R*Math.cos(a),py=y+R*Math.sin(a);i?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.closePath();ctx.strokeStyle='#1e4d63';ctx.stroke()}if(!state)return;
+let visualEffects=null;function draw(positions=null,battle=state){const state=visualEffects?.before||battle;const c=$('map'),ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);const R=Math.max(8,Math.min((c.width-36)/(Math.sqrt(3)*(NQ+NR/2)),(c.height-32)/(1.5*NR+.5)))*mapZoom,OX=c.width/2-Math.sqrt(3)*(NQ/2+NR/4)*R,OY=c.height/2-1.5*(NR-1)/2*R;const point=(q,r)=>[OX+R*Math.sqrt(3)*(q+r/2),OY+R*1.5*r];const hexPaint=(q,r,fill,stroke='#1e4d63',width=1)=>{const [x,y]=point(q,r);ctx.beginPath();for(let i=0;i<6;i++){const a=Math.PI/3*i+Math.PI/6,px=x+R*.97*Math.cos(a),py=y+R*.97*Math.sin(a);i?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke()};for(let q=0;q<NQ;q++)for(let r=0;r<NR;r++){const [x,y]=point(q,r);ctx.beginPath();for(let i=0;i<6;i++){const a=Math.PI/180*(60*i-30),px=x+R*Math.cos(a),py=y+R*Math.sin(a);i?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.closePath();ctx.strokeStyle='#1e4d63';ctx.stroke()}if(!state)return;
  // Match local game's translucent forward laser and particle sectors and
  // cyan projected destination. Preview is deliberately local-only, not shared.
  const previewing=state.phase==='orders'&&role&&!state.submitted?.[role];
@@ -799,6 +800,44 @@ function animateTurn(before,after){
  animation=requestAnimationFrame(frame);
 }
 
+let fireReplay=null;
+function openFiringLog(){
+ $('flightCommandPanel').open=false;$('fireControlSection').open=false;$('missionLogSection').open=true;
+ $('moveSubmit').disabled=true;$('submit').disabled=true;
+}
+function stopFireReplay(){
+ if(fireReplay)fireReplay.cancel?.();
+ fireReplay=null;if(animation)cancelAnimationFrame(animation);animation=null;visualEffects=null;
+}
+function beginFireReplay(before,after){
+ stopFireReplay();
+ const replay={before,turn:after.turn,cancel:null};fireReplay=replay;
+ openFiringLog();$('battleResult').hidden=true;
+ $('quickTurn').textContent='TURN '+before.turn+' · RESOLVING FIRE';
+ $('quickOpponent').textContent='WEAPON FIRE · RESOLVING';
+ note('RESOLVING WEAPON FIRE · SEE MISSION LOG');
+ const append=createLiveLog($('log'),before.log||[],line=>line.replaceAll('KO-DAN','DECK FIGHTER'));
+ visualEffects={shots:[],progress:0,before};draw();
+ replay.cancel=runFirePlayback({before,after,onEvent:beat=>{
+  append(beat);if(!beat.shot)return;
+  playCombatSound(beat.shot);
+  if(animation)cancelAnimationFrame(animation);
+  const start=performance.now();
+  function frame(now){
+   if(fireReplay!==replay)return;
+   const progress=Math.min(1,(now-start)/850);
+   visualEffects={shots:[beat.shot],progress,before};draw();
+   if(progress<1)animation=requestAnimationFrame(frame);else{animation=null;visualEffects={shots:[],progress:0,before};draw()}
+  }
+  animation=requestAnimationFrame(frame);
+ },onComplete:()=>{
+  if(fireReplay!==replay)return;
+  stopFireReplay();lastCommandSectionPhase=null;render();
+  $('log').scrollTop=0;
+ }});
+}
+document.addEventListener('pointerdown',unlockCombatAudio,{capture:true});
+document.addEventListener('keydown',unlockCombatAudio,{capture:true});
 // Host-operated CPU account: separate anonymous Firebase identity with its own
 // legal team slot and sealed combat orders. Humans still use the normal flow.
 async function initializeComputerPilot(roomData){
@@ -898,7 +937,7 @@ async function submitComputerOrder(battle,pilot){
  finally{computerSubmissions.delete(key)}
 }
 
-async function initialize(){if(!room||!/^[A-HJ-NP-Z2-9]{8}$/.test(room)){note('Missing room code. Create or join a room in the lobby first.');return}const rs=await getDoc(doc(db,'rooms',room));if(!rs.exists()){note('Room not found.');return}const r=rs.data();role=battleSlots.find(slot=>r[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid']===uid)||null;roomOwner=(r.ownerUid||r.hostUid)===uid;pilotNames=Object.fromEntries(battleSlots.map(slot=>[slot,r[slot+'Name']||slot.toUpperCase()]));if(!role){note('You are not a member of this room.');return}$('identity').textContent=`ROOM ${room} // ${pilotNames[role]} // ${teamSide(role)==='host'?'GUNSTAR':'DECK FIGHTER'}`;const participants=battleSlots.filter(slot=>r[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid']);const hosts=participants.filter(slot=>teamSide(slot)==='host').length,guests=participants.length-hosts;if(r.scenario==='swarm'||hosts!==guests||!hosts||!participants.every(slot=>r[slot+'Ready'])){note('Battle launch blocked: teams must be even and connected.');location.replace('./index.html#room='+room);return}if(roomOwner)await initializeComputerPilot(r);if(roomOwner)await runTransaction(db,async t=>{const snap=await t.get(battleRef());if(!snap.exists()||(['ended','finished'].includes(snap.data().phase)&&snap.data().seed!==r.seed)||(snap.data().turn===1&&snap.data().phase==='orders'&&!Object.values(snap.data().submitted||{}).some(Boolean)&&(!!snap.data().asteroids?.length!==!!r.asteroids||(!!r.asteroids&&JSON.stringify((snap.data().asteroids||[]).map(p=>{const [q,r]=rockCoords(p);return rockKey(q,r)}).sort())!==JSON.stringify(generateAsteroidField(Number.isInteger(r.seed)&&r.seed>=1?r.seed:1984).sort()))||snap.data().scenario!==(hosts===2?'doubles':'duel')||snap.data().seed!==(Number.isInteger(r.seed)&&r.seed>=1?r.seed:1984)))){const seed=Number.isInteger(r.seed)&&r.seed>=1&&r.seed<=4294967295?r.seed:1984;const fresh=hosts===2?initialDoubles(!!r.asteroids,seed):initial(!!r.asteroids,seed);fresh.asteroids=(fresh.asteroids||[]).map(p=>{const [q,r]=rockCoords(p);return rockKey(q,r)});t.set(battleRef(),{...fresh,matchId:crypto.randomUUID()})}});unsubscribe=onSnapshot(battleRef(),snap=>{if(!snap.exists()){note('Waiting for host to initialize skirmish...');const canvas=$('map'),ctx=canvas.getContext('2d');ctx.fillStyle='#091c27';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#ffc65b';ctx.font='bold 24px monospace';ctx.textAlign='center';ctx.fillText('WAITING FOR HOST TO INITIALIZE BATTLE',canvas.width/2,canvas.height/2);ctx.textAlign='left';return}const incoming=snap.data();if(incoming.phase==='ended'){location.replace('./index.html#room='+room);return}const old=state;state=incoming;if(!old||incoming.turn!==old.turn||incoming.scenario!==old.scenario){lastOrderError='';swarmPlans={};selectedSwarm='SW-01';rechargeQueued=false;$('plan').value='';targetDraftKey=''}if(old&&(incoming.phase!==old.phase||incoming.turn!==old.turn))resolutionError='';if(old&&incoming.phase==='targeting'&&old.phase==='orders'){lastOrderError='';render();animateTurn(old,incoming)}else if(old&&incoming.turn>old.turn){$('plan').value='';rechargeQueued=false;render();animateTurn(old,incoming)}else render();if(roomOwner)for(const pilot of computerPilots)void submitComputerOrder(incoming,pilot)},e=>note(`SYNC ERROR: ${e.message}`))}
+async function initialize(){if(!room||!/^[A-HJ-NP-Z2-9]{8}$/.test(room)){note('Missing room code. Create or join a room in the lobby first.');return}const rs=await getDoc(doc(db,'rooms',room));if(!rs.exists()){note('Room not found.');return}const r=rs.data();role=battleSlots.find(slot=>r[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid']===uid)||null;roomOwner=(r.ownerUid||r.hostUid)===uid;pilotNames=Object.fromEntries(battleSlots.map(slot=>[slot,r[slot+'Name']||slot.toUpperCase()]));if(!role){note('You are not a member of this room.');return}$('identity').textContent=`ROOM ${room} // ${pilotNames[role]} // ${teamSide(role)==='host'?'GUNSTAR':'DECK FIGHTER'}`;const participants=battleSlots.filter(slot=>r[slot==='host'?'hostUid':slot==='guest'?'guestUid':slot+'Uid']);const hosts=participants.filter(slot=>teamSide(slot)==='host').length,guests=participants.length-hosts;if(r.scenario==='swarm'||hosts!==guests||!hosts||!participants.every(slot=>r[slot+'Ready'])){note('Battle launch blocked: teams must be even and connected.');location.replace('./index.html#room='+room);return}if(roomOwner)await initializeComputerPilot(r);if(roomOwner)await runTransaction(db,async t=>{const snap=await t.get(battleRef());if(!snap.exists()||(['ended','finished'].includes(snap.data().phase)&&snap.data().seed!==r.seed)||(snap.data().turn===1&&snap.data().phase==='orders'&&!Object.values(snap.data().submitted||{}).some(Boolean)&&(!!snap.data().asteroids?.length!==!!r.asteroids||(!!r.asteroids&&JSON.stringify((snap.data().asteroids||[]).map(p=>{const [q,r]=rockCoords(p);return rockKey(q,r)}).sort())!==JSON.stringify(generateAsteroidField(Number.isInteger(r.seed)&&r.seed>=1?r.seed:1984).sort()))||snap.data().scenario!==(hosts===2?'doubles':'duel')||snap.data().seed!==(Number.isInteger(r.seed)&&r.seed>=1?r.seed:1984)))){const seed=Number.isInteger(r.seed)&&r.seed>=1&&r.seed<=4294967295?r.seed:1984;const fresh=hosts===2?initialDoubles(!!r.asteroids,seed):initial(!!r.asteroids,seed);fresh.asteroids=(fresh.asteroids||[]).map(p=>{const [q,r]=rockCoords(p);return rockKey(q,r)});t.set(battleRef(),{...fresh,matchId:crypto.randomUUID()})}});unsubscribe=onSnapshot(battleRef(),snap=>{if(!snap.exists()){note('Waiting for host to initialize skirmish...');const canvas=$('map'),ctx=canvas.getContext('2d');ctx.fillStyle='#091c27';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#ffc65b';ctx.font='bold 24px monospace';ctx.textAlign='center';ctx.fillText('WAITING FOR HOST TO INITIALIZE BATTLE',canvas.width/2,canvas.height/2);ctx.textAlign='left';return}const incoming=snap.data();if(incoming.phase==='ended'){location.replace('./index.html#room='+room);return}const old=state;state=incoming;if(!old||incoming.turn!==old.turn||incoming.scenario!==old.scenario){lastOrderError='';swarmPlans={};selectedSwarm='SW-01';rechargeQueued=false;$('plan').value='';targetDraftKey=''}if(old&&(incoming.phase!==old.phase||incoming.turn!==old.turn))resolutionError='';if(fireReplay&&(incoming.turn!==fireReplay.turn||incoming.phase!=='orders'&&incoming.phase!=='finished'||incoming.matchId!==old?.matchId))stopFireReplay();if(old&&incoming.turn>old.turn&&incoming.lastVolley?.turn===old.turn&&incoming.matchId===old.matchId){$('plan').value='';rechargeQueued=false;beginFireReplay(old,incoming)}else if(old&&incoming.phase==='targeting'&&old.phase==='orders'){lastOrderError='';render();animateTurn(old,incoming)}else render();if(roomOwner)for(const pilot of computerPilots)void submitComputerOrder(incoming,pilot)},e=>note(`SYNC ERROR: ${e.message}`))}
 let lastTurn=0,autoAttemptTurn='',targetDraft={},targetDraftKey='',resolutionError='';
 function movementWarnings(ship){
  const messages=[];
@@ -1156,15 +1195,16 @@ function updateHudVessels(){
 }
 
 function render(){if(!state||!role)return;
+ if(fireReplay){draw();return}
  if(state.phase==='targeting')$('plan').value=state.movementOrders?.[role]?.plan||'';
- showBattleResult();if(lastTurn&&state.turn!==lastTurn){$('map').style.filter=''}lastTurn=state.turn;$('turn').textContent=state.turn;$('log').textContent=state.log.join('\n').replaceAll('KO-DAN','DECK FIGHTER');const swarmGuest=isSwarm(state)&&role==='guest';const doubles=state.scenario==='doubles';const enemies=doubles?battleSlots.filter(x=>teamSide(x)!==teamSide(role)&&!state.ships[x].dead):[];const selectedTarget=doubles&&enemies.includes($('targetShip').value)?$('targetShip').value:enemies[0];$('targetShipWrap').hidden=true;if(doubles){$('targetShip').innerHTML=enemies.map(x=>'<option value="'+x+'">'+(x==='host'?'GS-01':x==='host2'?'GS-02':x==='guest'?'DF-01':'DF-02')+'</option>').join('');$('targetShip').value=selectedTarget||'';}const self=swarmGuest?(state.fleet?.[selectedSwarm]||activeFleet(state)[0]?.[1]||state.ships.guest):state.ships[role],enemy=state.ships[doubles?(selectedTarget|| (teamSide(role)==='host'?'guest':'host')):(role==='host'?'guest':'host')],inspect=(!isSwarm(state)&&inspectedSide)?state.ships[inspectedSide]:self;$('swarmControls').hidden=!swarmGuest;$('swarmScenario').textContent=isSwarm(state)?'SWARM: 14 CONTACTS':doubles?'DUEL: 2v2 · FOUR SHIPS':'DUEL: 1v1';if(swarmGuest){const options=activeFleet(state).map(([id])=>id);if(!options.includes(selectedSwarm))selectedSwarm=options[0]||'SW-01';$('swarmShip').innerHTML=options.map(id=>'<option value="'+id+'">'+id+' · '+(state.fleet[id].hp||0)+' HP</option>').join('');$('swarmShip').value=selectedSwarm;$('swarmCount').textContent=options.length+' fighters remaining · '+Object.keys(swarmPlans).length+' vectors stored';}else $('swarmCount').textContent=isSwarm(state)?activeFleet(state).length+' enemies remaining':'';$('arc').disabled=state.phase==='targeting'||teamSide(role)==='guest';
+ showBattleResult();if(lastTurn&&state.turn!==lastTurn){$('map').style.filter=''}lastTurn=state.turn;$('turn').textContent=state.turn;renderCombatLog($('log'),state.log||[],line=>line.replaceAll('KO-DAN','DECK FIGHTER'));const swarmGuest=isSwarm(state)&&role==='guest';const doubles=state.scenario==='doubles';const enemies=doubles?battleSlots.filter(x=>teamSide(x)!==teamSide(role)&&!state.ships[x].dead):[];const selectedTarget=doubles&&enemies.includes($('targetShip').value)?$('targetShip').value:enemies[0];$('targetShipWrap').hidden=true;if(doubles){$('targetShip').innerHTML=enemies.map(x=>'<option value="'+x+'">'+(x==='host'?'GS-01':x==='host2'?'GS-02':x==='guest'?'DF-01':'DF-02')+'</option>').join('');$('targetShip').value=selectedTarget||'';}const self=swarmGuest?(state.fleet?.[selectedSwarm]||activeFleet(state)[0]?.[1]||state.ships.guest):state.ships[role],enemy=state.ships[doubles?(selectedTarget|| (teamSide(role)==='host'?'guest':'host')):(role==='host'?'guest':'host')],inspect=(!isSwarm(state)&&inspectedSide)?state.ships[inspectedSide]:self;$('swarmControls').hidden=!swarmGuest;$('swarmScenario').textContent=isSwarm(state)?'SWARM: 14 CONTACTS':doubles?'DUEL: 2v2 · FOUR SHIPS':'DUEL: 1v1';if(swarmGuest){const options=activeFleet(state).map(([id])=>id);if(!options.includes(selectedSwarm))selectedSwarm=options[0]||'SW-01';$('swarmShip').innerHTML=options.map(id=>'<option value="'+id+'">'+id+' · '+(state.fleet[id].hp||0)+' HP</option>').join('');$('swarmShip').value=selectedSwarm;$('swarmCount').textContent=options.length+' fighters remaining · '+Object.keys(swarmPlans).length+' vectors stored';}else $('swarmCount').textContent=isSwarm(state)?activeFleet(state).length+' enemies remaining':'';$('arc').disabled=state.phase==='targeting'||teamSide(role)==='guest';
 $('deckLaserArcs').hidden=teamSide(role)==='host';
 $('deckLaserArcs').style.display=teamSide(role)==='host'?'none':'grid';
 for(const k of ['laser','particle','missile'])$(k).disabled=swarmGuest||!!state.submitted[role]||!!state.winner;
-$('hostOrder').textContent=(pilotNames.host||'GS-01')+' · '+(state.submitted.host?'SEALED':'PLANNING');$('guestOrder').textContent=(pilotNames.guest||'DF-01')+' · '+(state.submitted.guest?'SEALED':'PLANNING');if(state.phase==='targeting')$('preview').textContent='FINAL HEX '+self.q+','+self.r+' · '+facingNames[self.d];else try{const p=$('plan').value.trim().toUpperCase();const preview=predict(self,p);$('preview').textContent=`END HEX ${preview.q},${preview.r} · ${facingNames[preview.d]}`}catch(e){$('preview').textContent='INVALID VECTOR: '+e.message}$('moveChips').innerHTML=[...$('plan').value.toUpperCase()].map((m,i)=>'<span class="chip">'+(i+1)+': '+({F:'↑ FWD',L:'↖ LEFT',R:'↗ RIGHT'}[m]||'?')+'</span>').join('');const both=allOrdersSubmitted(state),phaseKey=state.turn+':'+state.phase;if(both&&!locked&&!state.winner&&!resolutionError&&autoAttemptTurn!==phaseKey){autoAttemptTurn=phaseKey;setTimeout(()=>resolveTurn(),role==='host'?300:role==='host2'?700:2500)}const other=role==='host'?'guest':'host',otherName=doubles?'OTHER PILOTS':other==='host'?'GUNSTAR':'DECK FIGHTER',ownSubmitted=!!state.submitted[role],otherSubmitted=doubles?activeSlots(state).some(x=>x!==role&&state.submitted[x]):!!state.submitted[other];const pending=activeSlots(state).filter(x=>!state.submitted[x]);$('fleetStatus').hidden=!doubles;if(doubles){$('fleetStatus').innerHTML=battleSlots.map(slot=>{const sh=state.ships[slot],lost=sh.dead,disabled=!lost&&sh.pilot>=6,name=slot==='host'?'GS-01':slot==='host2'?'GS-02':slot==='guest'?'DF-01':'DF-02';return '<div class="fleet-ship '+(lost?'lost':disabled?'disabled':teamSide(slot)!==teamSide(role)?'enemy':'')+'"><span>'+name+' · '+escapeHtml(pilotNames[slot]||slot.toUpperCase())+(slot===role?' · YOU':'')+'</span><span>'+(lost?'DESTROYED':disabled?'PILOT KILLED · SHIP IN PLAY':sh.hp+'/20 HP')+'</span></div>'}).join('');}$('extraOrders').hidden=!doubles;if(doubles)$('extraOrders').textContent='PILOT 2 ORDERS · STAR LEAGUE '+(state.submitted.host2?'SEALED':'PENDING')+' / DECK FIGHTER '+(state.submitted.guest2?'SEALED':'PENDING');const orderMessage=resolutionError?'RESOLUTION FAILED: '+resolutionError+' · OPEN FIREBASE CONSOLE / FIRESTORE RULES':lastOrderError?'ORDER REJECTED: '+lastOrderError:state.winner?`BATTLE COMPLETE: ${state.winner}`:both?(state.phase==='targeting'?'ALL TARGETS LOCKED — resolving weapon fire.':'ALL PILOTS READY — executing movement.'):ownSubmitted?`✓ YOUR ORDERS LOCKED · ⏳ WAITING FOR ${doubles?pending.map(x=>x.toUpperCase()).join(', '):otherName} TO SUBMIT ORDERS`:otherSubmitted?`✓ ${otherName} HAS LOCKED ORDERS · YOUR ORDERS STILL PENDING`:(state.phase==='targeting'?'MOVEMENT COMPLETE — ASSIGN TARGETS AND CONFIRM.':'BOTH PILOTS ARE PLANNING — submit your orders when ready.');note(orderMessage);$('submit').textContent=ownSubmitted?'ORDERS LOCKED · WAITING':state.phase==='targeting'?'LOCK WEAPON TARGETS':'COMMIT MOVEMENT';$('submit').setAttribute('aria-label',orderMessage);$('submit').disabled=locked||!!state.winner||state.submitted[role];$('reset').disabled=locked;$('targetShipWrap').hidden=true;renderTargetChoices();renderPhaseGuide();updateHudVessels();$('moveSubmit').disabled=$('submit').disabled;$('moveSubmit').textContent=state.submitted[role]?'✓ ORDERS SEALED':'✓ COMMIT MOVEMENT';draw()}
+$('hostOrder').textContent=(pilotNames.host||'GS-01')+' · '+(state.submitted.host?'SEALED':'PLANNING');$('guestOrder').textContent=(pilotNames.guest||'DF-01')+' · '+(state.submitted.guest?'SEALED':'PLANNING');if(state.phase==='targeting')$('preview').textContent='FINAL HEX '+self.q+','+self.r+' · '+facingNames[self.d];else try{const p=$('plan').value.trim().toUpperCase();const preview=predict(self,p);$('preview').textContent=`END HEX ${preview.q},${preview.r} · ${facingNames[preview.d]}`}catch(e){$('preview').textContent='INVALID VECTOR: '+e.message}$('moveChips').innerHTML=[...$('plan').value.toUpperCase()].map((m,i)=>'<span class="chip">'+(i+1)+': '+({F:'↑ FWD',L:'↖ LEFT',R:'↗ RIGHT'}[m]||'?')+'</span>').join('');const both=allOrdersSubmitted(state),phaseKey=state.turn+':'+state.phase;if(both&&!locked&&!state.winner&&!resolutionError&&autoAttemptTurn!==phaseKey){autoAttemptTurn=phaseKey;setTimeout(()=>resolveTurn(),role==='host'?300:role==='host2'?700:2500)}const other=role==='host'?'guest':'host',otherName=doubles?'OTHER PILOTS':other==='host'?'GUNSTAR':'DECK FIGHTER',ownSubmitted=!!state.submitted[role],otherSubmitted=doubles?activeSlots(state).some(x=>x!==role&&state.submitted[x]):!!state.submitted[other];const pending=activeSlots(state).filter(x=>!state.submitted[x]);$('fleetStatus').hidden=!doubles;if(doubles){$('fleetStatus').innerHTML=battleSlots.map(slot=>{const sh=state.ships[slot],lost=sh.dead,disabled=!lost&&sh.pilot>=6,name=slot==='host'?'GS-01':slot==='host2'?'GS-02':slot==='guest'?'DF-01':'DF-02';return '<div class="fleet-ship '+(lost?'lost':disabled?'disabled':teamSide(slot)!==teamSide(role)?'enemy':'')+'"><span>'+name+' · '+escapeHtml(pilotNames[slot]||slot.toUpperCase())+(slot===role?' · YOU':'')+'</span><span>'+(lost?'DESTROYED':disabled?'PILOT KILLED · SHIP IN PLAY':sh.hp+'/20 HP')+'</span></div>'}).join('');}$('extraOrders').hidden=!doubles;if(doubles)$('extraOrders').textContent='PILOT 2 ORDERS · STAR LEAGUE '+(state.submitted.host2?'SEALED':'PENDING')+' / DECK FIGHTER '+(state.submitted.guest2?'SEALED':'PENDING');const orderMessage=resolutionError?'RESOLUTION FAILED: '+resolutionError+' · OPEN FIREBASE CONSOLE / FIRESTORE RULES':lastOrderError?'ORDER REJECTED: '+lastOrderError:state.winner?`BATTLE COMPLETE: ${state.winner}`:both?(state.phase==='targeting'?'ALL TARGETS LOCKED — resolving weapon fire.':'ALL PILOTS READY — executing movement.'):ownSubmitted?`✓ YOUR ORDERS LOCKED · ⏳ WAITING FOR ${doubles?pending.map(x=>x.toUpperCase()).join(', '):otherName} TO SUBMIT ORDERS`:otherSubmitted?`✓ ${otherName} HAS LOCKED ORDERS · YOUR ORDERS STILL PENDING`:(state.phase==='targeting'?'MOVEMENT COMPLETE — ASSIGN TARGETS AND CONFIRM.':'BOTH PILOTS ARE PLANNING — submit your orders when ready.');note(orderMessage);$('submit').textContent=ownSubmitted?'ORDERS LOCKED · WAITING':state.phase==='targeting'?'LOCK WEAPON TARGETS':'COMMIT MOVEMENT';$('submit').setAttribute('aria-label',orderMessage);$('submit').disabled=locked||!!state.winner||state.submitted[role];$('reset').disabled=locked;$('targetShipWrap').hidden=true;renderTargetChoices();renderPhaseGuide();updateHudVessels();if(state.phase==='targeting'&&both&&!resolutionError)openFiringLog();else if(state.phase==='targeting'&&resolutionError)$('fireControlSection').open=true;$('moveSubmit').disabled=$('submit').disabled;$('moveSubmit').textContent=state.submitted[role]?'✓ ORDERS SEALED':'✓ COMMIT MOVEMENT';draw()}
 $('moveSubmit').onclick=()=>$('submit').click();
 $('submit').onclick=async()=>{
- if(!state||locked||state.submitted[role]||state.winner)return;
+ if(!state||locked||fireReplay||state.submitted[role]||state.winner)return;
  lastOrderError='';locked=true;render();
  try{
   const batch=writeBatch(db),stage=state.phase;
@@ -1190,7 +1230,7 @@ $('submit').onclick=async()=>{
   await batch.commit();lastOrderError='';
  }catch(e){lastOrderError=e?.message||String(e)}finally{locked=false;render()}
 };
-async function resolveTurn(){if(!state||locked||!allOrdersSubmitted(state))return;locked=true;render();try{
+async function resolveTurn(){if(!state||locked||fireReplay||!allOrdersSubmitted(state))return;locked=true;render();try{
  const turn=state.turn,phase=state.phase,slots=activeSlots(state),docs=await Promise.all(slots.map(slot=>getDoc(phase==='targeting'?targetOrderRef(turn,slot):orderRef(turn,slot))));
  if(docs.some(d=>!d.exists()))throw Error('All '+phase+' documents not yet visible.');
  const incoming=Object.fromEntries(slots.map((slot,i)=>[slot,docs[i].data()]));

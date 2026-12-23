@@ -1,5 +1,6 @@
+import {runFirePlayback,createLiveLog,renderCombatLog,unlockCombatAudio,playCombatSound} from './combat-playback.js?v=1';
 // Offline AI controller for the same tactical interface used by multiplayer.
-import {initial,initialSwarm,apply,predict,moveLimit,turnLimit,weaponTargets,weaponArc,usableWeaponKinds,fireControlCrewReason,rocksFor,distance,dirs,NQ,NR,activeFleet,isSwarm} from './local-combat-engine.js';
+import {initial,initialSwarm,apply,predict,moveLimit,turnLimit,weaponTargets,weaponArc,usableWeaponKinds,fireControlCrewReason,rocksFor,distance,dirs,NQ,NR,activeFleet,isSwarm} from './local-combat-engine.js?v=1';
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
 let scenario=params.get('scenario')==='swarm'?'swarm':'duel';
@@ -43,18 +44,35 @@ function moveDraft(){
  try{predict(player(),plan);return {plan,fire:chosenWeapons(),arc:Number($('arc').value),portLaserArc:Number($('portLaserArc').value),starboardLaserArc:Number($('starboardLaserArc').value)}}
  catch(e){message('INVALID VECTOR: '+e.message);return null}
 }
-function stopVolley(){if(volleyTimer!==null)clearTimeout(volleyTimer);volleyTimer=null;volleyQueue=[];volleyIndex=-1;}
-function playVolley(shots){
- stopVolley();volleyQueue=(shots||[]).filter(s=>s.from&&s.to);if(!volleyQueue.length)return;
- $('fireStatus').textContent='FIRING REPLAY · '+volleyQueue.length+' SHOT(S)';
- const next=()=>{
-  volleyIndex++;
-  if(volleyIndex>=volleyQueue.length){volleyTimer=null;volleyIndex=-1;set('fireStatus','VOLLEY COMPLETE · '+volleyQueue.length+' SHOT(S)');draw();return}
-  const s=volleyQueue[volleyIndex];
-  set('fireStatus','SHOT '+(volleyIndex+1)+' / '+volleyQueue.length+' · '+s.kind.toUpperCase()+' · '+(s.hit?'HIT':'MISS'));
-  draw();volleyTimer=setTimeout(next,650);
- };next();
+let localFireReplay=null;
+function stopVolley(){
+ localFireReplay?.cancel?.();localFireReplay=null;
+ if(volleyTimer!==null)clearTimeout(volleyTimer);
+ volleyTimer=null;volleyQueue=[];volleyIndex=-1;
 }
+function playVolley(before,after){
+ stopVolley();
+ const replay={before,cancel:null};localFireReplay=replay;
+ $('localOrdersSection').open=false;$('missionLogSection').open=true;
+ $('submit').disabled=true;$('fireSubmit').disabled=true;
+ set('quickTurn','TURN '+before.turn+' · RESOLVING FIRE');
+ const append=createLiveLog($('log'),before.log||[]);
+ volleyQueue=after.lastVolley?.shots||[];
+ replay.cancel=runFirePlayback({before,after,onEvent:(beat,index,total)=>{
+  append(beat);
+  if(beat.shot){
+   volleyIndex=volleyQueue.indexOf(beat.shot);playCombatSound(beat.shot);
+   set('fireStatus','SHOT · '+beat.shot.kind.toUpperCase()+' · '+(beat.shot.hit?'HIT':'MISS'));
+   draw();volleyTimer=setTimeout(()=>{volleyIndex=-1;draw()},850);
+  }
+ },onComplete:()=>{
+  if(localFireReplay!==replay)return;
+  stopVolley();$('localOrdersSection').open=state.phase!=='finished';
+  set('fireStatus','VOLLEY COMPLETE');render();$('log').scrollTop=0;
+ }});
+}
+document.addEventListener('pointerdown',unlockCombatAudio,{capture:true});
+document.addEventListener('keydown',unlockCombatAudio,{capture:true});
 
 function stopMovementReplay(){
  if(movementTimer!==null)clearTimeout(movementTimer);
@@ -92,7 +110,7 @@ function beginMovementReplay(){
 
 function start(mode='random'){
  stopMovementReplay();
- stopVolley();set('fireStatus','FIRE EFFECTS APPEAR HERE WHEN VOLLEY RESOLVES');
+ stopVolley();$('localOrdersSection').open=true;set('fireStatus','FIRE EFFECTS APPEAR HERE WHEN VOLLEY RESOLVES');
  scenario=$('localScenario').value;asteroids=$('localAsteroids').value==='on';
  if(mode==='manual'){
   seed=Number($('localSeed').value);
@@ -109,7 +127,7 @@ function start(mode='random'){
  render();
 }
 function beginTargeting(){
- if(!state||state.phase!=='orders')return;
+ if(!state||localFireReplay||state.phase!=='orders')return;
  const our=moveDraft();if(!our)return;
  const ai=aiOrders();
  movementOrders={host:our,guest:ai};
@@ -179,15 +197,14 @@ function blossomRows(){
  return rows.join('');
 }
 function commitFiring(){
- if(moving||!state||state.phase!=='targeting')return;
+ if(moving||localFireReplay||!state||state.phase!=='targeting')return;
  const host={...movementOrders.host,fire:chosenWeapons(),targets:targetDraft};
  if(blossomMode){host.fire='blossom';host.blossomArcs=blossomArcs;host.blossomMissiles=blossomMissiles;host.blossomTargets=blossomTargets}
  else if($('recharge').dataset.queued==='true'){host.fire='guard';host.targets={}}
  const enemyOrder={...movementOrders.guest};
- state=apply(state,{host,guest:enemyOrder},'fire');
- const resolvedShots=state.lastVolley?.shots||[];
+ const before=state;state=apply(state,{host,guest:enemyOrder},'fire');
  movementOrders=null;targetDraft={};blossomMode=false;$('recharge').dataset.queued='false';
- $('plan').value='';render();playVolley(resolvedShots);
+ $('plan').value='';playVolley(before,state);
 }
 function fireBlossom(){
  if(scenario!=='swarm'||state?.phase!=='targeting')return;
@@ -199,6 +216,7 @@ function fireBlossom(){
 }
 function render(){
  if(!state)return;
+ if(localFireReplay){draw();return}
  const ship=player(),phase=state.phase,ordersPhase=phase==='orders';
  $('localScenario').value=scenario;$('localAsteroids').value=asteroids?'on':'off';$('localSeed').value=String(seed);
  set('identity','LOCAL AI · '+(scenario==='swarm'?'1v14 SWARM':'1v1 DUEL'));
@@ -240,7 +258,7 @@ function render(){
  set('asteroidSync',asteroids?'ASTEROID FIELD ACTIVE · '+state.asteroids.length+' ROCKS':'CLEAR SPACE');
  set('swarmScenario',scenario==='swarm'?'1v14 SWARM · VS COMPUTER':'1v1 DUEL · VS COMPUTER');
  set('hostOrder',ordersPhase?'PLOTTING':phase==='targeting'?'DECLARING TARGETS':'—');set('guestOrder','COMPUTER · AUTOMATIC');
- set('log',(state.log||[]).join('\n'));
+ renderCombatLog($('log'),state.log||[]);
  $('fleetStatus').hidden=scenario!=='swarm';
  if(scenario==='swarm')$('fleetStatus').innerHTML=Object.entries(state.fleet).map(([id,x])=>'<div class="fleet-ship enemy '+(x.dead?'lost':'')+'">'+id+' · '+(x.dead?'DESTROYED':x.q+','+x.r)+'</div>').join('');
  $('weaponTargetRows').innerHTML=phase==='targeting'?(blossomMode?blossomRows():firingTargets()):'';
@@ -269,7 +287,8 @@ function render(){
  $('reset').disabled=false;set('status',phase==='finished'?'BATTLE COMPLETE · START A NEW MISSION':ordersPhase?'PLOT VECTOR AND COMMIT':'SELECT TARGETS AND LOCK FIRE');
  draw();
 }
-function draw(){
+function draw(battle=state){
+ const state=localFireReplay?.before||battle;
  const canvas=$('map'),ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
  ctx.clearRect(0,0,w,h);ctx.fillStyle='#040a15';ctx.fillRect(0,0,w,h);
  const R=Math.min((w-50)/(Math.sqrt(3)*(NQ+NR/2)),(h-50)/(1.5*NR+.5))*zoom;
@@ -277,8 +296,8 @@ function draw(){
  const point=(q,r)=>[cx+Math.sqrt(3)*(q+r/2)*R,cy+1.5*r*R];
  const hex=(q,r,color,stroke='#174255')=>{const [x,y]=point(q,r);ctx.beginPath();for(let k=0;k<6;k++){const a=Math.PI/3*k+Math.PI/6;k?ctx.lineTo(x+R*.92*Math.cos(a),y+R*.92*Math.sin(a)):ctx.moveTo(x+R*.92*Math.cos(a),y+R*.92*Math.sin(a))}ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle=stroke;ctx.stroke()};
  for(let q=0;q<NQ;q++)for(let r=0;r<NR;r++)hex(q,r,'#081829');
- if(showArcs&&!moving&&!player().dead){
-  const ship=player(),arc=Number($('arc').value)||0;
+ if(showArcs&&!moving&&!state.ships.host.dead){
+  const ship=state.ships.host,arc=Number($('arc').value)||0;
   const allowed=({0:[5,0,1],1:[0,1,2],5:[4,5,0],3:[2,3,4]})[arc]||[5,0,1];
   for(let q=0;q<NQ;q++)for(let r=0;r<NR;r++){
    if(q===ship.q&&r===ship.r||distance(ship,{q,r})>10)continue;
@@ -292,7 +311,7 @@ function draw(){
  }
  for(const key of rocksFor(state)){const [q,r]=key.split(',').map(Number);hex(q,r,'#684821','#c89550')}
  const mark=(q,r,d,label,color,dead=false)=>{if(dead)return;const [x,y]=point(q,r);const angle=d*Math.PI/3,rx=R*.5;ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(rx,0);ctx.lineTo(-rx*.7,-rx*.58);ctx.lineTo(-rx*.7,rx*.58);ctx.closePath();ctx.fill();ctx.restore();ctx.fillStyle=color;ctx.font='bold '+Math.max(9,R*.4)+'px monospace';ctx.textAlign='center';ctx.fillText(label,x,y-R*.8)};
- const a=moving?replayShip('host'):player();
+ const a=moving?replayShip('host'):state.ships.host;
  // Plot a live, uncommitted movement route on the tactical map. Each F/L/R
  // moves one hex *before* changing the heading, exactly as predict() does.
  // Keep the original ship visible: a cyan ghost marks the current planned
@@ -321,7 +340,7 @@ function draw(){
   ctx.restore();
  }
  mark(a.q,a.r,a.d,route?'GS-01 · START':'GS-01','#66f7ff',a.dead);
- const displayedEnemies=moving&&isSwarm(state)?Object.entries(state.movementReplay?.starts||{}).filter(([id])=>id.startsWith('SW-')).map(([id,sh])=>({id,...sh})):enemy();
+ const displayedEnemies=moving&&isSwarm(state)?Object.entries(state.movementReplay?.starts||{}).filter(([id])=>id.startsWith('SW-')).map(([id,sh])=>({id,...sh})):(isSwarm(state)?activeFleet(state).map(([id,ship])=>({id,...ship})):[{id:'DF-01',...state.ships.guest}]);
  for(const t of displayedEnemies){
   const pos=moving?replayShip(t.id==='DF-01'?'guest':t.id):null;
   const sh=pos||t;
@@ -344,7 +363,7 @@ function draw(){
   // A miss veers into an unoccupied nearby hex; a hit terminates on its true target.
   let endHex={...s.to};
   if(!s.hit){
-   const occupied=[player(),...enemy()].filter(x=>!x.dead);
+   const occupied=[state.ships.host,...(isSwarm(state)?activeFleet(state).map(([id,ship])=>({id,...ship})):[{id:'DF-01',...state.ships.guest}])].filter(x=>!x.dead);
    const options=dirs.map(([dq,dr])=>({q:s.to.q+dq,r:s.to.r+dr})).filter(p=>p.q>=0&&p.q<NQ&&p.r>=0&&p.r<NR&&!occupied.some(x=>x.q===p.q&&x.r===p.r));
    if(options.length)endHex=options[(volleyIndex+s.from.q+s.from.r)%options.length];
   }
