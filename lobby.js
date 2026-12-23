@@ -7,7 +7,7 @@ let auth,db,uid=null,room=null,role=null,unsubscribe=null,current=null,launchPre
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const roomCodePattern=/^[A-HJ-NP-Z2-9]{8}$/;
 const inviteUrl=code=>{const url=new URL('./index.html',location.href);url.search='';url.hash='room='+code;return url.toString()};
-let pendingInvite=null;
+let pendingInvite=null,shipChoiceRequest=null,shipChoiceBusy=false;
 let computerSessions=new Map(),addingComputer=false,computerReadyTask=null,latestComputerSnapshot=null;
 const computerNames=['VECTOR','NOVA','ORION','PHANTOM','ECHO','NEBULA','COMET','RAPTOR','SPECTRE','QUASAR','BLAZE','TALON'];
 const generateComputerCallsign=()=>computerNames[crypto.getRandomValues(new Uint32Array(1))[0]%computerNames.length]+'-'+String(crypto.getRandomValues(new Uint32Array(1))[0]%100).padStart(2,'0')+' · CPU';
@@ -37,15 +37,46 @@ function coinFlip(){const b=new Uint32Array(1);crypto.getRandomValues(b);return 
 function pilotName(){const value=$('pilotName').value.trim().replace(/\s+/g,' ');if(!value||value.length>24)throw Error('Enter your pilot name (1–24 characters) before creating or joining a room.');return value}
 const slotName=(r,slot)=>r[slot+'Name']||'UNNAMED PILOT';
 const isRoomOwner=r=>!!r&&(r.ownerUid===uid||(!r.ownerUid&&r.hostUid===uid));
-function availableSlot(r){
- const h=team(r,'host').length,g=team(r,'guest').length;
- const preferred=h<g?'host':g<h?'guest':coinFlip()?'host':'guest';
- for(const faction of [preferred,preferred==='host'?'guest':'host']){
-  const open=(faction==='host'?['host','host2']:['guest','guest2']).find(slot=>!slotUid(r,slot));
-  if(open)return open;
- }
- return null;
+function availableSlot(r,side){
+ return (side==='host'?['host','host2']:['guest','guest2']).find(slot=>!slotUid(r,slot))||null;
 }
+function openShipChoice(request,roomData=null){
+ if(shipChoiceBusy)return;
+ const h=roomData?team(roomData,'host').length:0,g=roomData?team(roomData,'guest').length:0;
+ if(h>=2&&g>=2){notice('Room is full (four pilots).');return}
+ shipChoiceRequest=request;
+ $('shipChoiceTitle').textContent=request.mode==='create'?'CREATE ROOM · CHOOSE SHIP':'JOIN ROOM · CHOOSE SHIP';
+ $('shipChoiceHelp').textContent=request.mode==='create'?'Your choice determines the first team in the new room.':'Select an available team; full teams cannot accept new pilots.';
+ for(const [side,count,button,label] of [['host',h,'chooseGunstar','gunstarAvailability'],['guest',g,'chooseDeckFighter','deckAvailability']]){
+  $(button).disabled=count>=2;$(label).textContent=count>=2?'FULL · 2 / 2':count+' / 2 PILOTS · AVAILABLE';
+ }
+ $('shipChoiceError').textContent='';
+ $('shipChoiceDialog').showModal();
+}
+function closeShipChoice(){
+ if(shipChoiceBusy)return;
+ shipChoiceRequest=null;$('shipChoiceDialog').close();
+}
+async function selectShip(side){
+ if(!shipChoiceRequest||shipChoiceBusy)return;
+ const request=shipChoiceRequest;
+ shipChoiceBusy=true;
+ $('chooseGunstar').disabled=true;$('chooseDeckFighter').disabled=true;$('cancelShipChoice').disabled=true;
+ try{
+  if(request.mode==='create')await createRoomForSide(side,request.name);
+  else await joinRoomOnSide(request.code,side,request.name);
+  shipChoiceRequest=null;$('shipChoiceDialog').close();
+ }catch(e){
+  $('shipChoiceError').textContent=e?.message||String(e);
+  notice('SHIP SELECTION: '+(e?.message||String(e)));
+  if(request.mode==='join'){
+   const snap=await getDoc(doc(db,'rooms',request.code));
+   if(snap.exists()){const r=snap.data();$('chooseGunstar').disabled=team(r,'host').length>=2;$('chooseDeckFighter').disabled=team(r,'guest').length>=2;
+    $('gunstarAvailability').textContent=team(r,'host').length+'/2 PILOTS';$('deckAvailability').textContent=team(r,'guest').length+'/2 PILOTS'}
+  }else{$('chooseGunstar').disabled=false;$('chooseDeckFighter').disabled=false}
+ }finally{shipChoiceBusy=false;$('cancelShipChoice').disabled=false}
+}
+
 function randomCode(){const b=new Uint8Array(8);crypto.getRandomValues(b);return Array.from(b,n=>alphabet[n%alphabet.length]).join('')}
 function notice(msg){$('notice').textContent=msg}
 function error(e){console.error(e);notice('ERROR: '+(e?.message||String(e)))}
@@ -182,39 +213,57 @@ function subscribe(code){unsubscribe?.();room=code;unsubscribe=onSnapshot(doc(db
   }
  }
 },error)}
-async function createRoom(){if(!uid)return;
+async function createRoom(){
+ if(!uid||shipChoiceRequest)return;
  let name;try{name=pilotName()}catch(e){notice(e.message);return}
+ openShipChoice({mode:'create',name});
+}
+async function createRoomForSide(side,name){
+ if(!['host','guest'].includes(side))throw Error('Choose a valid ship.');
+ $('create').disabled=true;
  try{
-  $('create').disabled=true;
-  let code;for(let i=0;i<8;i++){code=randomCode();if(!(await getDoc(doc(db,'rooms',code))).exists())break}
-  const firstSide=coinFlip()?'host':'guest';
-  const data={ownerUid:uid,hostUid:firstSide==='host'?uid:null,guestUid:firstSide==='guest'?uid:null,host2Uid:null,guest2Uid:null,hostName:firstSide==='host'?name:null,guestName:firstSide==='guest'?name:null,host2Name:null,guest2Name:null,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false,createdAt:serverTimestamp(),scenario:'duel',asteroids:true,seed:randomSeed()};
+  let code=null;
+  for(let i=0;i<8;i++){const candidate=randomCode();if(!(await getDoc(doc(db,'rooms',candidate))).exists()){code=candidate;break}}
+  if(!code)throw Error('Unable to generate a unique room code.');
+  const data={ownerUid:uid,hostUid:side==='host'?uid:null,guestUid:side==='guest'?uid:null,host2Uid:null,guest2Uid:null,hostName:side==='host'?name:null,guestName:side==='guest'?name:null,host2Name:null,guest2Name:null,hostReady:false,guestReady:false,host2Ready:false,guest2Ready:false,createdAt:serverTimestamp(),scenario:'duel',asteroids:true,seed:randomSeed()};
   await setDoc(doc(db,'rooms',code),data);
   localStorage.setItem('starfighterPilotName',name);
   subscribe(code);history.replaceState(null,'','#room='+code);
- }catch(e){error(e)}finally{$('create').disabled=false}
+ }finally{$('create').disabled=false}
 }
-async function joinRoom(code){if(!uid)return;code=code.toUpperCase().trim();
+async function joinRoom(code){
+ if(!uid||shipChoiceRequest)return;
+ code=code.toUpperCase().trim();
  if(!roomCodePattern.test(code)){notice('Enter a valid 8-character room code.');return}
  try{
   const ref=doc(db,'rooms',code),snap=await getDoc(ref);
   if(!snap.exists()){notice('Room not found.');return}
   const r=snap.data();
   if(slots.some(slot=>slotUid(r,slot)===uid)){subscribe(code);history.replaceState(null,'','#room='+code);return}
-  let name;try{name=pilotName()}catch(e){pendingInvite=code;$('codeInput').value=code;$('joinHint').textContent='Invitation ready — enter a callsign above, then press JOIN ROOM.';notice('Invite '+code+' loaded. Enter your callsign, then select JOIN ROOM.');$('pilotName').focus();return}
-  await runTransaction(db,async tx=>{
-   const current=await tx.get(ref);if(!current.exists())throw Error('Room not found');
-   const data=current.data();
-   if(slots.some(x=>slotUid(data,x)===uid))return;
-   const available=availableSlot(data);
-   if(!available)throw Error('Room is full (four pilots).');
-   const field=available==='host'?'hostUid':available==='guest'?'guestUid':available+'Uid';
-   tx.update(ref,{[field]:uid,[available+'Name']:name});
-  });
-  localStorage.setItem('starfighterPilotName',name);
-  pendingInvite=null;subscribe(code);history.replaceState(null,'','#room='+code);
+  let name;try{name=pilotName()}catch(e){
+   pendingInvite=code;$('codeInput').value=code;
+   $('joinHint').textContent='Invitation ready — enter a callsign above, then choose your ship.';
+   notice('Invite '+code+' loaded. Enter a callsign to join.');$('pilotName').focus();return
+  }
+  openShipChoice({mode:'join',code,name},r);
  }catch(e){error(e)}
 }
+async function joinRoomOnSide(code,side,name){
+ if(!['host','guest'].includes(side))throw Error('Choose a valid ship.');
+ const ref=doc(db,'rooms',code);
+ await runTransaction(db,async tx=>{
+  const current=await tx.get(ref);if(!current.exists())throw Error('Room no longer exists.');
+  const data=current.data();
+  if(slots.some(slot=>slotUid(data,slot)===uid))return;
+  const available=availableSlot(data,side);
+  if(!available)throw Error((side==='host'?'Gunstar':'Deck Fighter')+' team is full. Choose the other team.');
+  const field=available==='host'?'hostUid':available==='guest'?'guestUid':available+'Uid';
+  tx.update(ref,{[field]:uid,[available+'Name']:name});
+ });
+ localStorage.setItem('starfighterPilotName',name);
+ pendingInvite=null;subscribe(code);history.replaceState(null,'','#room='+code);
+}
+
 const currentSeed=r=>Number.isInteger(r?.seed)&&r.seed>=1&&r.seed<=4294967295?r.seed:1984;
 async function saveScenario(){
  if(!isRoomOwner(current)||!room||!current)return;
@@ -233,6 +282,8 @@ $('scenarioChoice').addEventListener('change',saveScenario);
 
 $('pilotName').value=localStorage.getItem('starfighterPilotName')||'';
 $('create').onclick=createRoom;$('join').onclick=()=>joinRoom($('codeInput').value);$('addComputer').onclick=addComputer;
+$('chooseGunstar').onclick=()=>selectShip('host');$('chooseDeckFighter').onclick=()=>selectShip('guest');$('cancelShipChoice').onclick=closeShipChoice;
+$('shipChoiceDialog').addEventListener('cancel',e=>{if(shipChoiceBusy){e.preventDefault();return}shipChoiceRequest=null});
 $('pilotName').addEventListener('keydown',e=>{if(e.key==='Enter'&&pendingInvite){e.preventDefault();joinRoom(pendingInvite)}});
 $('codeInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();joinRoom($('codeInput').value)}});
 $('launch').onclick=async()=>{
